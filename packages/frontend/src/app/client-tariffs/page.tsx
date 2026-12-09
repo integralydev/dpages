@@ -3,6 +3,7 @@
 import { Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/Badge';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DataCard, DataCardActions, DataCardField, DataCardGrid } from '@/components/ui/DataCard';
 import { FilterBar } from '@/components/ui/FilterBar';
 import { IconButton } from '@/components/ui/IconButton';
@@ -12,7 +13,7 @@ import { SearchInput } from '@/components/ui/SearchInput';
 import { SimpleDropdown } from '@/components/ui/SimpleDropdown';
 import { useClientTariffs, type ClientFormValues } from '@/hooks/useClientTariffs';
 import { useRates } from '@/hooks/useRates';
-import type { ClientApi, TipusClient } from '@/lib/api';
+import { ApiError, type ClientApi, type TipusClient } from '@/lib/api';
 import { ClientFormModal } from './ClientFormModal';
 import { TipusClientSelect } from './TipusClientSelect';
 import { MIDA_PAGINA_LLISTATS } from '@/lib/paginacio';
@@ -22,10 +23,12 @@ const ALL_FEM = 'Totes';
 function ClientTariffCard({
   client,
   onEdit,
+  onDelete,
   onTipusChange,
 }: {
   client: ClientApi;
   onEdit: () => void;
+  onDelete: () => void;
   onTipusChange: (id: number, tipus: TipusClient) => Promise<void>;
 }) {
   return (
@@ -49,9 +52,16 @@ function ClientTariffCard({
         <button
           type="button"
           onClick={onEdit}
-          className="w-full rounded-full border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          className="flex-1 rounded-full border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
         >
           Editar client
+        </button>
+        <button
+          type="button"
+          onClick={onDelete}
+          className="flex-1 rounded-full border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
+        >
+          Eliminar
         </button>
       </DataCardActions>
     </DataCard>
@@ -105,6 +115,7 @@ export default function ClientTariffsPage() {
     createClient,
     editClient,
     setClientTipus,
+    deleteClient,
   } = useClientTariffs(clientFilters, { mida: MIDA_PAGINA_LLISTATS });
 
   async function handleSave(values: ClientFormValues) {
@@ -114,6 +125,33 @@ export default function ClientTariffsPage() {
       await createClient(values);
     }
     setFormState(null);
+  }
+
+  // Punt 62: només s'elimina si no té comandes; si en té, el missatge del
+  // backend (quantes, i que s'han d'eliminar primer) surt al diàleg.
+  const [toDelete, setToDelete] = useState<ClientApi | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  function askDelete(client: ClientApi) {
+    setDeleteError(null);
+    setToDelete(client);
+  }
+
+  async function handleDelete() {
+    if (!toDelete) return;
+    setIsDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteClient(toDelete.id);
+      setToDelete(null);
+    } catch (caught) {
+      setDeleteError(
+        caught instanceof ApiError ? caught.message : "No s'ha pogut eliminar el client.",
+      );
+    } finally {
+      setIsDeleting(false);
+    }
   }
 
   return (
@@ -162,6 +200,7 @@ export default function ClientTariffsPage() {
                 key={client.id}
                 client={client}
                 onEdit={() => setFormState({ mode: 'edit', client })}
+                onDelete={() => askDelete(client)}
                 onTipusChange={setClientTipus}
               />
             ))}
@@ -208,11 +247,16 @@ export default function ClientTariffsPage() {
                       <TipusClientSelect client={client} onChange={setClientTipus} />
                     </td>
                     <td className="px-2 py-3 text-right">
-                      <div className="flex justify-end">
+                      <div className="flex justify-end gap-1">
                         <IconButton
                           variant="edit"
                           label="Editar client"
                           onClick={() => setFormState({ mode: 'edit', client })}
+                        />
+                        <IconButton
+                          variant="delete"
+                          label="Eliminar client"
+                          onClick={() => askDelete(client)}
                         />
                       </div>
                     </td>
@@ -234,6 +278,18 @@ export default function ClientTariffsPage() {
         isOpen={formState !== null}
         onClose={() => setFormState(null)}
         onSave={handleSave}
+      />
+
+      <ConfirmDialog
+        isOpen={toDelete !== null}
+        title="Eliminar client"
+        message={`Segur que vols eliminar «${toDelete?.nom ?? toDelete?.codi ?? ''}»? No es pot desfer. Si té comandes, no s'eliminarà: primer s'han d'eliminar les comandes.`}
+        confirmLabel="Eliminar"
+        confirmingLabel="Eliminant..."
+        onConfirm={handleDelete}
+        onCancel={() => setToDelete(null)}
+        errorMessage={deleteError}
+        isConfirming={isDeleting}
       />
     </div>
   );

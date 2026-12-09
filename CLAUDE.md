@@ -138,6 +138,9 @@ están documentadas ahí mismo y en el agente `woocommerce-integration`.
   (por defecto `esporadic`); se edita desde el listado de clientes y filtra
   Comandes (`?tipusClient=`). Valores en `TIPUS_CLIENT` (`packages/shared`)
   y en el CHECK de la columna.
+- Eliminar clientes (punt 62, 09/12/2026): desde el listado de clientes,
+  sólo si el cliente no tiene ningún pedido (tampoco cancelado). Si tiene,
+  primero hay que eliminar sus pedidos.
 - Proveedores (punt 55, 18/11/2026): tabla `proveidor` (sólo nombre),
   `producte.proveidor_defecte_id` (preferido, opcional) y
   `comanda_linia.proveidor_id` (opcional; al crear la línea, el preferido

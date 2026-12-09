@@ -57,6 +57,8 @@ type UseClientTariffsResult = {
   editClient: (id: number, values: ClientFormValues) => Promise<void>;
   /** Punt 35: canvia només el tipus des del llistat, sense recarregar-lo. */
   setClientTipus: (id: number, tipus: TipusClient) => Promise<void>;
+  /** Punt 62: el backend respon 409 si el client té comandes. */
+  deleteClient: (id: number) => Promise<void>;
 };
 
 const MIDA_PER_DEFECTE = 200;
@@ -192,6 +194,14 @@ export function useClientTariffs(
     setData((current) => current.map((client) => (client.id === id ? actualitzat : client)));
   }, []);
 
+  const deleteClient = useCallback(
+    async (id: number) => {
+      await api.delete<void>(`/clients/${id}`);
+      refetch();
+    },
+    [refetch],
+  );
+
   return {
     data,
     paginacio,
@@ -203,5 +213,6 @@ export function useClientTariffs(
     createClient,
     editClient,
     setClientTipus,
+    deleteClient,
   };
 }

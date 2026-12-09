@@ -505,6 +505,18 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Client' }
         '404': { $ref: '#/components/responses/NoTrobat' }
+    delete:
+      tags: [Clients]
+      summary: >-
+        Eliminar un cliente (punt 62) — sólo si no tiene ninguna comanda,
+        tampoco cancel·lada. Si tiene, 409 diciendo cuántas: primero hay
+        que eliminar las comandes.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '204': { description: Cliente eliminado }
+        '404': { $ref: '#/components/responses/NoTrobat' }
+        '409': { $ref: '#/components/responses/Conflicte' }
 
   /api/v1/transportistes:
     get:
