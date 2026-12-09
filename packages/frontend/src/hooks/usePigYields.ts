@@ -16,6 +16,8 @@ export type PigYieldPatch = Partial<Pick<RendimentPorcApi, 'unitatsPerPorc' | 'k
 
 export type PigYieldFilters = {
   categoria?: string;
+  /** Coincidència exacta, sense distingir majúscules (GET /rendiments-porcs). */
+  agrupacioProduccio?: string;
 };
 
 type UsePigYieldsResult = {
