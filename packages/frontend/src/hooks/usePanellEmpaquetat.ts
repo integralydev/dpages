@@ -30,6 +30,9 @@ export type PackagingPanelFilters = {
   ordre?: 'comanda';
   dataLliuramentDes?: string;
   dataLliuramentFins?: string;
+  /** Punt 65: data de producció de la línia (només el Panell de Compres). */
+  dataProduccioDes?: string;
+  dataProduccioFins?: string;
   /** Un o més productes (descripció exacta); el backend en fa un OR. */
   producte?: string[];
   /** Tasca 45: codi o descripció que comença pel text. */

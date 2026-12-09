@@ -269,6 +269,17 @@ async function construirFiltresEmpaquetat(
     condicions.push(condicioDataFinsInclusiva('c.data_lliurament', valors.length + 1));
     valors.push(query.dataLliuramentFins);
   }
+  // Punt 65 (09/12/2026): data de producció de la LÍNIA, rang des de / fins
+  // a, mateix criteri que Obrador. Només la fa servir el Panell de Compres
+  // (Empaquetat no mostra el filtre).
+  if (typeof query.dataProduccioDes === 'string' && query.dataProduccioDes !== '') {
+    condicions.push(`cl.data_produccio >= $${valors.length + 1}`);
+    valors.push(query.dataProduccioDes);
+  }
+  if (typeof query.dataProduccioFins === 'string' && query.dataProduccioFins !== '') {
+    condicions.push(condicioDataFinsInclusiva('cl.data_produccio', valors.length + 1));
+    valors.push(query.dataProduccioFins);
+  }
   // Un o més transportistes (tasca 22): OR entre ells.
   const transportistaUuids = await resolverFiltreEntitats(
     reply,
