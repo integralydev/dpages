@@ -160,6 +160,10 @@ están documentadas ahí mismo y en el agente `woocommerce-integration`.
   `0025` se lo dio a todos los roles que ya tenían `panell-empaquetat`.
   Desde el 25/11/2026 imprime, como Obrador, la lista desglosada (cada
   cliente y sus líneas) y la agrupada (sólo los totales por cliente).
+- Panell Producció, filas PAQ (punt 69, 09/12/2026): «Unitats Comanda» va en
+  unidades = paquetes pedidos × `rendiments_porcs.unitats_per_paquet`
+  (GALTES y PEUS, 2; el resto, 1), editable en Rendiments Porcs — el «×2» no
+  se fija en el código.
 
 ## Decisiones de integración ya tomadas
 
