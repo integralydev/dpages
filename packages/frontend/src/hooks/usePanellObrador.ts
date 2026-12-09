@@ -21,8 +21,8 @@ import { MIDA_PAGINA_LLISTATS } from '@/lib/paginacio';
 export type WorkshopPanelFilters = {
   /** Tasca 50: una o més categories (OR). */
   categoriaId?: number[];
-  /** Tasca 25. */
-  clientId?: number;
+  /** Tasca 25. Punt 64: un o més clients (OR). */
+  clientId?: number[];
   /** Tasca 28: una o més agrupacions de producció (OR). */
   agrupacioProduccio?: string[];
   /** Tasca 31: amb / sense observacions de producció de la línia. */

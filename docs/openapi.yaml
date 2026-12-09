@@ -1099,8 +1099,12 @@ paths:
           schema: { type: string }
         - name: clientId
           in: query
-          description: Tarea 25 (01/10/2026). Cliente del pedido.
-          schema: { type: integer }
+          description: >-
+            Tarea 25 (01/10/2026). Cliente del pedido. Punt 64 (09/12/2026):
+            repetible, varios valores = líneas de cualquiera de esos clientes.
+          style: form
+          explode: true
+          schema: { type: array, items: { type: integer } }
         - name: agrupacioProduccio
           in: query
           description: >-

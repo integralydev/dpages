@@ -1096,6 +1096,37 @@ describe('API negoci — /panells (Postgres real, esquema aislado)', () => {
       await fastify.close();
     });
 
+    it('Obrador: clientId repetible = línies de qualsevol dels clients (punt 64)', async () => {
+      const fastify = construirServidor();
+      const a = await preparar(fastify);
+      const b = await preparar(fastify);
+      const c = await preparar(fastify);
+      const get = async (q: string) =>
+        cuerpoJson<PanellObradorApi>(
+          await fastify.inject({
+            method: 'GET',
+            url: `/api/v1/panells/obrador?agrupacioProduccio=AGRUP-T28&mida=200${q}`,
+          }),
+        );
+
+      const dos = await get(`&clientId=${a.clientId}&clientId=${b.clientId}`);
+      expect(new Set(dos.dades.map((f) => f.comandaId))).toEqual(
+        new Set([...a.comandes, ...b.comandes]),
+      );
+      expect(dos.dades.some((f) => c.comandes.includes(f.comandaId))).toBe(false);
+      // Un sol client, com sempre.
+      const un = await get(`&clientId=${c.clientId}`);
+      expect(new Set(un.dades.map((f) => f.comandaId))).toEqual(new Set(c.comandes));
+
+      const invalid = await fastify.inject({
+        method: 'GET',
+        url: `/api/v1/panells/obrador?clientId=${a.clientId}&clientId=abc`,
+      });
+      expect(invalid.statusCode).toBe(400);
+
+      await fastify.close();
+    });
+
     it("Empaquetat: filtre observacions d'empaquetat (tasques 7 i 23) i columna", async () => {
       const fastify = construirServidor();
       const { clientId, comandes } = await preparar(fastify);
