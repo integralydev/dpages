@@ -7,7 +7,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ClearFiltersButton, FilterBar } from '@/components/ui/FilterBar';
 import { MultiCombobox } from '@/components/ui/MultiCombobox';
 import { DataCard, DataCardField, DataCardGrid } from '@/components/ui/DataCard';
-import { DateInput } from '@/components/ui/DateInput';
+import { DateRangeInput } from '@/components/ui/DateRangeInput';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
 import { TagSearchInput } from '@/components/ui/TagSearchInput';
@@ -428,7 +428,9 @@ export default function WorkshopPage() {
     if (proveidorFilter === SENSE_PROVEIDOR) return 'sense';
     return proveidors.find((proveidor) => proveidor.nom === proveidorFilter)?.id;
   }, [proveidorFilter, proveidors]);
-  const [productionDateFilter, setProductionDateFilter] = useState('');
+  // Punt 63 (09/12/2026): rang des de / fins a (abans, una sola data).
+  const [productionDateFrom, setProductionDateFrom] = useState('');
+  const [productionDateTo, setProductionDateTo] = useState('');
 
   // Mode LOCAL (filtrant `catalog` ja carregat), mateix criteri que
   // Producte a OrderForm.tsx — ver lib/productSearch.ts.
@@ -468,9 +470,8 @@ export default function WorkshopPage() {
       ...(envasatFilter !== ALL ? { envasat: envasatFilter } : {}),
       ...(formatFilter !== ALL ? { format: formatFilter } : {}),
       ...(proveidorId !== undefined ? { proveidorId } : {}),
-      ...(productionDateFilter
-        ? { dataProduccioDes: productionDateFilter, dataProduccioFins: productionDateFilter }
-        : {}),
+      ...(productionDateFrom ? { dataProduccioDes: productionDateFrom } : {}),
+      ...(productionDateTo ? { dataProduccioFins: productionDateTo } : {}),
     }),
     [
       selectedAgrupacions,
@@ -483,7 +484,8 @@ export default function WorkshopPage() {
       envasatFilter,
       formatFilter,
       proveidorId,
-      productionDateFilter,
+      productionDateFrom,
+      productionDateTo,
     ],
   );
 
@@ -572,7 +574,14 @@ export default function WorkshopPage() {
       envasatFilter !== ALL && `Envasat: ${envasatFilter}`,
       formatFilter !== ALL && `Format: ${formatFilter}`,
       proveidorFilter !== ALL && `Proveïdor: ${proveidorFilter}`,
-      productionDateFilter && `Data producció: ${formatData(productionDateFilter, false)}`,
+      (productionDateFrom || productionDateTo) &&
+        `Data producció: ${
+          productionDateFrom && productionDateTo
+            ? `${formatData(productionDateFrom, false)} - ${formatData(productionDateTo, false)}`
+            : productionDateFrom
+              ? `des del ${formatData(productionDateFrom, false)}`
+              : `fins al ${formatData(productionDateTo, false)}`
+        }`,
       ambTreball && treballFilter !== ALL_FEM && `Estat línia: ${treballFilter}`,
     ].filter((etiqueta): etiqueta is string => Boolean(etiqueta));
   }
@@ -686,7 +695,8 @@ export default function WorkshopPage() {
     setEnvasatFilter(ALL);
     setFormatFilter(ALL);
     setProveidorFilter(ALL);
-    setProductionDateFilter('');
+    setProductionDateFrom('');
+    setProductionDateTo('');
   }
 
   return (
@@ -797,10 +807,12 @@ export default function WorkshopPage() {
             onChange={setFormatFilter}
             allLabel={ALL}
           />
-          <DateInput
+          <DateRangeInput
             label="Data de producció"
-            value={productionDateFilter}
-            onChange={setProductionDateFilter}
+            from={productionDateFrom}
+            to={productionDateTo}
+            onFromChange={setProductionDateFrom}
+            onToChange={setProductionDateTo}
           />
           <SimpleDropdown
             label="Observacions"
