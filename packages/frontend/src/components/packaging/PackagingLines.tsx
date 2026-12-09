@@ -164,11 +164,14 @@ export function PackagingRow({
   onSave,
   onRequestUndo,
   identificador = 'client',
+  destacada = false,
 }: {
   line: FilaPanellEmpaquetatApi;
   onSave: OnSaveLliurament;
   onRequestUndo: (line: FilaPanellEmpaquetatApi) => void;
   identificador?: Identificador;
+  /** Punt 60: l'última línia desada al Panell Empaquetat. */
+  destacada?: boolean;
 }) {
   const {
     draft,
@@ -182,7 +185,10 @@ export function PackagingRow({
   } = useLliuramentLinia(line, onSave);
 
   return (
-    <tr className="border-b border-gray-100 last:border-0">
+    <tr
+      className={`border-b border-gray-100 last:border-0 ${destacada ? 'bg-amber-50' : ''}`}
+      title={destacada ? 'Última línia desada' : undefined}
+    >
       {/* Primera columna (petició d'Ari) i sempre visible: porta la franja
           de color pendent/enviada en tots els tamanys de pantalla. */}
       <td className={`${leftBorderClass(line.confirmatA)} px-3 py-3 break-words text-gray-700`}>
@@ -270,11 +276,14 @@ export function PackagingCard({
   onSave,
   onRequestUndo,
   identificador = 'client',
+  destacada = false,
 }: {
   line: FilaPanellEmpaquetatApi;
   onSave: OnSaveLliurament;
   onRequestUndo: (line: FilaPanellEmpaquetatApi) => void;
   identificador?: Identificador;
+  /** Punt 60: l'última línia desada al Panell Empaquetat. */
+  destacada?: boolean;
 }) {
   const {
     draft,
@@ -288,7 +297,10 @@ export function PackagingCard({
   } = useLliuramentLinia(line, onSave);
 
   return (
-    <div className="relative overflow-hidden rounded-xl">
+    <div
+      className={`relative overflow-hidden rounded-xl ${destacada ? 'ring-2 ring-amber-400' : ''}`}
+      title={destacada ? 'Última línia desada' : undefined}
+    >
       <div
         className={`absolute inset-y-0 left-0 w-1 ${line.confirmatA !== null ? 'bg-green-500' : 'bg-gray-200'}`}
       />

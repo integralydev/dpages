@@ -6,6 +6,7 @@ import {
   ApiError,
   type FilaPanellEmpaquetatApi,
   type LliuramentBodyApi,
+  type LliuramentRespostaApi,
   type Paginacio,
   type PanellEmpaquetatApi,
   type TotalsPanellEmpaquetatApi,
@@ -53,7 +54,9 @@ export type PackagingPanelFilters = {
  * distingeix acá perquè la fila mostri cadascun on correspon.
  */
 export type LliuramentSaveResult =
-  | { success: true }
+  // Punt 60: el PATCH de lliurament torna la línia desada (Empaquetat la
+  // pinta al final de la pàgina); desfer no en torna res.
+  | { success: true; resposta?: LliuramentRespostaApi }
   | { success: false; fieldErrors: Record<string, string>; generalError: string | null };
 
 type UsePanellEmpaquetatResult = {
@@ -149,9 +152,12 @@ export function usePanellEmpaquetat(
       body: LliuramentBodyApi,
     ): Promise<LliuramentSaveResult> => {
       try {
-        await api.patch(`/comandes/${comandaId}/linies/${liniaId}/lliurament`, body);
+        const resposta = await api.patch<LliuramentRespostaApi>(
+          `/comandes/${comandaId}/linies/${liniaId}/lliurament`,
+          body,
+        );
         refetch();
-        return { success: true };
+        return { success: true, resposta };
       } catch (caught) {
         if (caught instanceof ApiError) {
           const fieldErrors: Record<string, string> = {};
