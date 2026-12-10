@@ -26,24 +26,29 @@ import { logger } from '../lib/logger.js';
 const PER_PAGE = 30;
 
 /**
- * REINTENTOS_MAXIMOS=2 (ver docs/hallazgos-woocommerce.md para el detalle
- * completo). Con 5 reintentos, una sola página que falla los 6 intentos
- * completos consume
- * casi todo el presupuesto de Cloud Run (300s) ella sola — confirmado con
- * un caso real: 6 × 45s + 15,5s de backoff = 285,5s calculados contra
- * 285.568ms observados. Con más de una página fallando así, el request
- * completo excede los 300s inevitablemente, sin importar qué tan generosos
- * sean los timeouts individuales. Menos reintentos = falla rápido = deja
- * presupuesto para las páginas que sí funcionan — y el reintento "real"
- * no es este, es el próximo disparo de Cloud Scheduler 5 minutos después
- * (ADR-009: los endpoints de tarea son idempotentes entre corridas). Los
- * reintentos de acá adentro son una defensa contra baches cortos de
- * milisegundos/segundos, no contra degradación sostenida de varios
- * minutos — para eso ya existe el próximo disparo del scheduler.
+ * Política de reintentos (09/12/2026, ver docs/hallazgos-woocommerce.md,
+ * «Bloqueo de cdmon por fail2ban»). Historia: 5 reintentos → 2 (una página
+ * que fallaba los 6 intentos se comía el presupuesto de 300s de Cloud Run)
+ * → la de ahora, tras el bloqueo de la IP de salida por la regla
+ * `apache-attack` de fail2ban de cdmon (07/12/2026), que actúa por volumen
+ * y concurrencia de peticiones. cdmon no publica los umbrales y recomienda
+ * no hacer ráfagas de reintentos cuando una conexión falla. Por eso:
+ *
+ * - Fallo de red (timeout de conexión, reset…): NINGÚN reintento dentro de
+ *   la misma ejecución. Si la IP está bloqueada, insistir no sirve; si es
+ *   un bache, el reintento real es el próximo disparo de Cloud Scheduler,
+ *   5 minutos después (ADR-009: las tareas son idempotentes entre
+ *   corridas, y el cursor sólo avanza si el lote se procesó entero).
+ * - 429 o 5xx: UN solo reintento, tras ESPERA_REINTENTO_MS (30s) o lo que
+ *   pida `Retry-After`, con tope ESPERA_MAXIMA_MS. Nunca dos peticiones
+ *   seguidas en pocos segundos.
+ *
+ * Peor caso de una página: 30s de timeout + 60s de espera + 30s = 120s,
+ * dentro de los 300s de Cloud Run.
  */
-const REINTENTOS_MAXIMOS = 2;
-const ESPERA_BASE_MS = 500;
-const ESPERA_MAXIMA_MS = 10_000;
+const REINTENTOS_MAXIMOS = 1;
+export const ESPERA_REINTENTO_MS = 30_000;
+const ESPERA_MAXIMA_MS = 60_000;
 
 /**
  * El error de fondo detrás de "fetch failed" resultó ser un
@@ -186,22 +191,23 @@ function esReintentable(status: number): boolean {
   return status === 429 || status >= 500;
 }
 
-function calcularEspera(intento: number, retryAfter: string | null): number {
+/** Espera antes del único reintento ante 429/5xx. Exportada sólo para los tests. */
+export function calcularEspera(retryAfter: string | null): number {
   if (retryAfter !== null) {
     const segundos = Number(retryAfter);
     if (Number.isFinite(segundos) && segundos >= 0) {
       return Math.min(segundos * 1000, ESPERA_MAXIMA_MS);
     }
   }
-  return Math.min(ESPERA_BASE_MS * 2 ** (intento - 1), ESPERA_MAXIMA_MS);
+  return ESPERA_REINTENTO_MS;
 }
 
 /**
  * Única función que llama a fetch en todo el módulo, y siempre sin
- * `method` (GET implícito). Reintenta con espera creciente ante 429/5xx y
- * ante fallos de red, hasta REINTENTOS_MAXIMOS veces. El error final nunca
- * incluye el cuerpo de la respuesta — puede traer datos personales de
- * clientes reales.
+ * `method` (GET implícito). Ante 429/5xx reintenta una sola vez, con
+ * espera larga; ante un fallo de red no reintenta (ver
+ * REINTENTOS_MAXIMOS). El error final nunca incluye el cuerpo de la
+ * respuesta — puede traer datos personales de clientes reales.
  */
 async function peticionGet(recurso: string, params: Record<string, string>): Promise<Response> {
   const url = construirUrl(recurso, params);
@@ -215,22 +221,23 @@ async function peticionGet(recurso: string, params: Record<string, string>): Pro
       });
     } catch (err) {
       const causa = obtenerCausaComoTexto(err);
-
-      if (intento > REINTENTOS_MAXIMOS) {
-        // redactarUrlEnTexto: err.message puede traer la URL completa —
-        // con credenciales en el query string — armada por Node/undici, no
-        // por este módulo. Ver la nota en la función.
-        const mensaje = err instanceof Error ? err.message : String(err);
-        throw new ErrorWooCommerce(
-          recurso,
-          null,
-          `Sin respuesta de WooCommerce en "${recurso}" tras ${REINTENTOS_MAXIMOS} reintentos: ${redactarUrlEnTexto(mensaje)}` +
-            (causa !== undefined ? ` (causa: ${causa})` : ''),
-        );
-      }
-      logger.warn({ recurso, intento, causa }, 'Fallo de red hacia WooCommerce, reintentando');
-      await esperar(calcularEspera(intento, null));
-      continue;
+      // Sin reintento: ver REINTENTOS_MAXIMOS. El campo `causa` de este log
+      // es el que cita la alerta de Cloud Monitoring (`jsonPayload.causa:*`)
+      // — no quitarlo.
+      logger.warn(
+        { recurso, intento, causa },
+        'Fallo de red hacia WooCommerce, sin reintento (lo reintenta el próximo ciclo)',
+      );
+      // redactarUrlEnTexto: err.message puede traer la URL completa — con
+      // credenciales en el query string — armada por Node/undici, no por
+      // este módulo. Ver la nota en la función.
+      const mensaje = err instanceof Error ? err.message : String(err);
+      throw new ErrorWooCommerce(
+        recurso,
+        null,
+        `Sin respuesta de WooCommerce en "${recurso}": ${redactarUrlEnTexto(mensaje)}` +
+          (causa !== undefined ? ` (causa: ${causa})` : ''),
+      );
     }
 
     if (esReintentable(res.status) && intento <= REINTENTOS_MAXIMOS) {
@@ -238,7 +245,7 @@ async function peticionGet(recurso: string, params: Record<string, string>): Pro
         { recurso, intento, status: res.status },
         'WooCommerce respondió con error reintentable',
       );
-      await esperar(calcularEspera(intento, res.headers.get('retry-after')));
+      await esperar(calcularEspera(res.headers.get('retry-after')));
       continue;
     }
 
