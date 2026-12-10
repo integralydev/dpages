@@ -202,6 +202,27 @@ connectTimeout: 45_000 }))` contra `192.0.2.1` cambió el error de
   corrida programada sea el reintento real es la elección consciente acá,
   no un efecto secundario de "menos es más rápido".
 
+- **Bloqueo de cdmon por fail2ban (07–08/12/2026).** Del 07/12 a las 21:50
+  al 08/12 a las 12:25 (hora peninsular) todas las peticiones dieron
+  `Connect Timeout Error (dpages.cat:443)`: cdmon bloqueó la IP fija de
+  salida (`35.190.215.115`) con la regla `apache-attack` de fail2ban, que
+  actúa por volumen/concurrencia, no por URL. La petición que lo disparó era
+  un `GET /orders` normal (200) y cdmon lo reconoce como falso positivo:
+  nuestro ritmo era una petición cada 5 minutos, sin fallos ni reintentos.
+  No se perdió ningún pedido (el cursor no avanza mientras falla). cdmon no
+  publica los umbrales ni pone la IP en lista blanca, y recomienda no hacer
+  ráfagas de reintentos cuando una conexión falla. Desde entonces
+  (`peticionGet`, `cliente.ts`):
+  - Fallo de red: **ningún** reintento dentro de la ejecución; lo reintenta
+    el próximo disparo de Cloud Scheduler.
+  - 429/5xx: **un** solo reintento (`REINTENTOS_MAXIMOS` `2` → `1`), tras
+    30s (`ESPERA_REINTENTO_MS`) o lo que pida `Retry-After`, con tope de
+    60s (antes: 0,5s y 1s).
+  - El log de un fallo de red conserva el campo `causa`: lo cita la
+    documentación de la alerta `sync-comandes: 3+ fallades en 20 minuts`.
+    Si vuelve a pasar: Ari pide a cdmon el desbloqueo de la IP; una revisión
+    nueva del backend no cambia la IP y no sirve.
+
 ## Catálogo (253 registros, ~111 artículos reales)
 
 - **Crítico — catálogo duplicado por idioma (Polylang).** Cada artículo

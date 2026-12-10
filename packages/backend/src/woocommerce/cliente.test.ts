@@ -4,7 +4,14 @@ import { fileURLToPath } from 'node:url';
 import type { WooOrder, WooProduct } from '@dpages/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { logger } from '../lib/logger.js';
-import { ErrorWooCommerce, listarPedidos, listarProductos, obtenerPedido } from './cliente.js';
+import {
+  calcularEspera,
+  ErrorWooCommerce,
+  ESPERA_REINTENTO_MS,
+  listarPedidos,
+  listarProductos,
+  obtenerPedido,
+} from './cliente.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -156,7 +163,7 @@ describe('reintentos', () => {
 
   it('reintenta ante 503 (5xx)', async () => {
     fetchMock
-      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(new Response(null, { status: 503, headers: { 'retry-after': '0' } }))
       .mockResolvedValueOnce(respuestaPagina([producteCa], 1));
 
     await listarProductos();
@@ -191,8 +198,27 @@ describe('reintentos', () => {
     expect(errorWoo.recurso).toBe('products');
     expect(errorWoo.status).toBe(429);
     expect(errorWoo.message).not.toContain('dato sensible');
-    // 1 intento inicial + REINTENTOS_MAXIMOS reintentos (bajado a 2)
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    // 1 intento inicial + 1 solo reintento (09/12/2026: fail2ban de cdmon)
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('un fallo de red NO se reintenta en la misma ejecución — lo reintenta el próximo ciclo', async () => {
+    fetchMock.mockRejectedValue(new TypeError('fetch failed'));
+
+    await expect(listarProductos()).rejects.toThrow(ErrorWooCommerce);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('sin Retry-After, el único reintento espera 30s — nunca una ráfaga', () => {
+    expect(ESPERA_REINTENTO_MS).toBe(30_000);
+    expect(calcularEspera(null)).toBe(30_000);
+    expect(calcularEspera('no-es-un-numero')).toBe(30_000);
+  });
+
+  it('respeta Retry-After, con tope de 60s', () => {
+    expect(calcularEspera('0')).toBe(0);
+    expect(calcularEspera('5')).toBe(5_000);
+    expect(calcularEspera('3600')).toBe(60_000);
   });
 });
 
@@ -254,7 +280,7 @@ describe('capa 41 — credenciales por query string, nunca por header Authorizat
   it('los logs de reintento nunca incluyen la URL — sólo recurso/intento/status', async () => {
     const espia = vi.spyOn(logger, 'warn');
     fetchMock
-      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(new Response(null, { status: 503, headers: { 'retry-after': '0' } }))
       .mockResolvedValueOnce(respuestaPagina([producteCa], 1));
 
     await listarProductos();
@@ -311,7 +337,7 @@ describe('capa 49 — incidente real: PER_PAGE, TIMEOUT_PETICION_MS y captura de
     espia.mockRestore();
   });
 
-  it('un error de red CON cause: la causa aparece en el log de reintento Y en el mensaje final', async () => {
+  it('un error de red CON cause: la causa aparece en el log (campo `causa`, lo usa la alerta) Y en el mensaje final', async () => {
     const espia = vi.spyOn(logger, 'warn');
     fetchMock.mockRejectedValue(new TypeError('fetch failed', { cause: new Error('ECONNRESET') }));
 
@@ -325,11 +351,13 @@ describe('capa 49 — incidente real: PER_PAGE, TIMEOUT_PETICION_MS y captura de
     expect(error).toBeInstanceOf(ErrorWooCommerce);
     expect((error as ErrorWooCommerce).message).toContain('ECONNRESET');
 
-    const logsDeReintento = espia.mock.calls.filter(
-      (llamada) => llamada[1] === 'Fallo de red hacia WooCommerce, reintentando',
+    const logsDeFallo = espia.mock.calls.filter(
+      (llamada) =>
+        llamada[1] ===
+        'Fallo de red hacia WooCommerce, sin reintento (lo reintenta el próximo ciclo)',
     );
-    expect(logsDeReintento.length).toBeGreaterThan(0);
-    expect(logsDeReintento[0]?.[0]).toMatchObject({ causa: 'ECONNRESET' });
+    expect(logsDeFallo).toHaveLength(1);
+    expect(logsDeFallo[0]?.[0]).toMatchObject({ causa: 'ECONNRESET' });
 
     espia.mockRestore();
   }, 20_000);
