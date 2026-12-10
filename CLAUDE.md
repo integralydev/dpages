@@ -167,6 +167,10 @@ están documentadas ahí mismo y en el agente `woocommerce-integration`.
   por fecha de producción de la línea (rango); los PDF no llevan el código
   del cliente y cada línea lleva el número de la web (el interno si el
   pedido no es web).
+- Panell Producció, filas PAQ (punt 69, 09/12/2026): «Unitats Comanda» va en
+  unidades = paquetes pedidos × `rendiments_porcs.unitats_per_paquet`
+  (GALTES y PEUS, 2; el resto, 1), editable en Rendiments Porcs — el «×2» no
+  se fija en el código.
 
 ## Decisiones de integración ya tomadas
 

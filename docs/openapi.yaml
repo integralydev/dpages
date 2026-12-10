@@ -289,6 +289,10 @@ paths:
               properties:
                 unitatsPerPorc: { type: string, example: '2.00' }
                 kgPerUnitat: { type: string, example: '3.500' }
+                unitatsPerPaquet:
+                  type: string
+                  example: '2.00'
+                  description: Punt 69. Mayor que cero, hasta 2 decimales.
       responses:
         '200':
           description: Ficha actualizada
@@ -2415,6 +2419,13 @@ components:
           description: Derivado de producte.agrupacioProduccio — sólo lectura.
         unitatsPerPorc: { type: string, example: '2.00' }
         kgPerUnitat: { type: string, example: '3.500' }
+        unitatsPerPaquet:
+          type: string
+          example: '1.00'
+          description: >-
+            Punt 69: piezas por paquete pedido (GALTES y PEUS, 2; por defecto
+            1). El Panell de Producció multiplica por este valor los paquetes
+            pedidos (paqPedido).
         pesTotal:
           type: string
           example: '7.000'
@@ -2430,6 +2441,10 @@ components:
         producteId: { type: integer }
         unitatsPerPorc: { type: string, example: '2.00' }
         kgPerUnitat: { type: string, example: '3.500' }
+        unitatsPerPaquet:
+          type: string
+          example: '1.00'
+          description: Punt 69. Opcional, 1 si no viene; mayor que cero.
 
     OrigenComanda:
       type: object
@@ -2470,7 +2485,10 @@ components:
         paqPedido:
           type: string
           nullable: true
-          description: Null cuando agrupacioRendiment es KG o MAGRE (no aplica).
+          description: >-
+            Null cuando agrupacioRendiment es KG o MAGRE (no aplica). Punt 69:
+            en unidades — paquetes pedidos × unitatsPerPaquet del rendimiento
+            (1 si la agrupación no tiene).
         kgAElaborar:
           type: string
           nullable: true

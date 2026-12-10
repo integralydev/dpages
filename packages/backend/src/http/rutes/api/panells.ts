@@ -1209,7 +1209,9 @@ export function registrarRutesPanells(fastify: FastifyInstance): void {
               MAX(rp.unitats_per_porc) AS unitats_per_porc,
               MAX(rp.kg_per_unitat) AS kg_per_unitat,
               SUM(cl.pes_calculat_kg)::numeric(14,3) AS kg_a_elaborar,
-              SUM(cl.unitats_demanades) AS paq_pedido
+              -- Punt 69: en unitats, no en paquets (GALTES i PEUS, 2 per
+              -- paquet). Sense fila de rendiment, 1.
+              SUM(cl.unitats_demanades) * COALESCE(MAX(rp.unitats_per_paquet), 1) AS paq_pedido
        FROM comanda_linia cl
        JOIN comanda c ON c.id = cl.comanda_id
        JOIN producte p ON p.id = cl.producte_id

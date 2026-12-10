@@ -23,6 +23,11 @@ import { PigYieldFormModal } from './PigYieldFormModal';
 
 const ALL_CATEGORIES = 'Totes';
 
+// Punt 69: el Panell de Producció multiplica els paquets demanats per
+// aquest valor (GALTES i PEUS, 2) per comparar unitats amb el rendiment.
+const TITOL_UNITATS_PER_PAQUET =
+  'Peces per paquet demanat. El Panell de Producció hi multiplica els paquets per mostrar-los en unitats.';
+
 function formatUnits(value: number) {
   return formatNombre(value, 2);
 }
@@ -44,7 +49,11 @@ function PigYieldRow({
   const [isSaving, setIsSaving] = useState(false);
 
   const { draft, setField, save, isDirty } = useEditableRow(
-    { unitsPerPig: Number(item.unitatsPerPorc), kgPerUnit: Number(item.kgPerUnitat) },
+    {
+      unitsPerPig: Number(item.unitatsPerPorc),
+      kgPerUnit: Number(item.kgPerUnitat),
+      unitsPerPack: Number(item.unitatsPerPaquet),
+    },
     async (values) => {
       setIsSaving(true);
       setRowError(null);
@@ -52,6 +61,7 @@ function PigYieldRow({
         await onSave(item.id, {
           unitatsPerPorc: parseDecimalInput(values.unitsPerPig, 2),
           kgPerUnitat: parseDecimalInput(values.kgPerUnit, 3),
+          unitatsPerPaquet: parseDecimalInput(values.unitsPerPack, 2),
         });
       } catch (caught) {
         setRowError(caught instanceof ApiError ? caught.message : "No s'ha pogut desar la línia.");
@@ -79,6 +89,13 @@ function PigYieldRow({
           value={draft.kgPerUnit}
           formatValue={formatKg}
           onChange={(value) => setField('kgPerUnit', value ?? 0)}
+        />
+      </td>
+      <td className="px-2 py-3 text-right">
+        <EditableCell
+          value={draft.unitsPerPack}
+          formatValue={formatUnits}
+          onChange={(value) => setField('unitsPerPack', value ?? 0)}
         />
       </td>
       <td className="px-2 py-3 text-right">
@@ -121,7 +138,11 @@ function PigYieldCard({
   const [isSaving, setIsSaving] = useState(false);
 
   const { draft, setField, save, isDirty } = useEditableRow(
-    { unitsPerPig: Number(item.unitatsPerPorc), kgPerUnit: Number(item.kgPerUnitat) },
+    {
+      unitsPerPig: Number(item.unitatsPerPorc),
+      kgPerUnit: Number(item.kgPerUnitat),
+      unitsPerPack: Number(item.unitatsPerPaquet),
+    },
     async (values) => {
       setIsSaving(true);
       setCardError(null);
@@ -129,6 +150,7 @@ function PigYieldCard({
         await onSave(item.id, {
           unitatsPerPorc: parseDecimalInput(values.unitsPerPig, 2),
           kgPerUnitat: parseDecimalInput(values.kgPerUnit, 3),
+          unitatsPerPaquet: parseDecimalInput(values.unitsPerPack, 2),
         });
       } catch (caught) {
         setCardError(caught instanceof ApiError ? caught.message : "No s'ha pogut desar la línia.");
@@ -158,6 +180,16 @@ function PigYieldCard({
             value={draft.kgPerUnit}
             formatValue={formatKg}
             onChange={(value) => setField('kgPerUnit', value ?? 0)}
+          />
+        </div>
+        <div>
+          <p className="mb-1 text-xs text-gray-500" title={TITOL_UNITATS_PER_PAQUET}>
+            Unitats per paquet
+          </p>
+          <EditableCell
+            value={draft.unitsPerPack}
+            formatValue={formatUnits}
+            onChange={(value) => setField('unitsPerPack', value ?? 0)}
           />
         </div>
       </div>
@@ -343,22 +375,28 @@ export default function PigYieldsPage() {
             <table className="w-full table-fixed text-sm">
               <thead className="sticky top-14 z-10 rounded-t-xl bg-white shadow-[inset_0_-1px_0_theme(colors.gray.200)] lg:top-0">
                 <tr>
-                  <th className="w-[14%] px-2 py-2 text-left font-medium text-gray-500 break-words">
+                  <th className="w-[13%] px-2 py-2 text-left font-medium text-gray-500 break-words">
                     Categoria
                   </th>
-                  <th className="w-[22%] px-2 py-2 text-left font-medium text-gray-500 break-words">
+                  <th className="w-[19%] px-2 py-2 text-left font-medium text-gray-500 break-words">
                     Agrupació Producció
                   </th>
-                  <th className="w-[14%] px-2 py-2 text-right font-medium text-gray-500 break-words">
+                  <th className="w-[12%] px-2 py-2 text-right font-medium text-gray-500 break-words">
                     Unitats per porc
                   </th>
-                  <th className="w-[14%] px-2 py-2 text-right font-medium text-gray-500 break-words">
+                  <th className="w-[12%] px-2 py-2 text-right font-medium text-gray-500 break-words">
                     Kg per unitat
                   </th>
-                  <th className="w-[14%] px-2 py-2 text-right font-medium text-gray-500 break-words">
+                  <th
+                    className="w-[12%] px-2 py-2 text-right font-medium text-gray-500 break-words"
+                    title={TITOL_UNITATS_PER_PAQUET}
+                  >
+                    Unitats per paquet
+                  </th>
+                  <th className="w-[12%] px-2 py-2 text-right font-medium text-gray-500 break-words">
                     Pes Total
                   </th>
-                  <th className="w-[22%] px-2 py-2 text-right font-medium text-gray-500 break-words">
+                  <th className="w-[20%] px-2 py-2 text-right font-medium text-gray-500 break-words">
                     Accions
                   </th>
                 </tr>

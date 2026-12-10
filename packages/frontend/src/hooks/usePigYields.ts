@@ -12,7 +12,9 @@ import {
 import { usePageClamp } from './usePageClamp';
 import { MIDA_PAGINA_LLISTATS } from '@/lib/paginacio';
 
-export type PigYieldPatch = Partial<Pick<RendimentPorcApi, 'unitatsPerPorc' | 'kgPerUnitat'>>;
+export type PigYieldPatch = Partial<
+  Pick<RendimentPorcApi, 'unitatsPerPorc' | 'kgPerUnitat' | 'unitatsPerPaquet'>
+>;
 
 export type PigYieldFilters = {
   categoria?: string;
