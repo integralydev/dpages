@@ -138,6 +138,9 @@ están documentadas ahí mismo y en el agente `woocommerce-integration`.
   (por defecto `esporadic`); se edita desde el listado de clientes y filtra
   Comandes (`?tipusClient=`). Valores en `TIPUS_CLIENT` (`packages/shared`)
   y en el CHECK de la columna.
+- Eliminar clientes (punt 62, 09/12/2026): desde el listado de clientes,
+  sólo si el cliente no tiene ningún pedido (tampoco cancelado). Si tiene,
+  primero hay que eliminar sus pedidos.
 - Proveedores (punt 55, 18/11/2026): tabla `proveidor` (sólo nombre),
   `producte.proveidor_defecte_id` (preferido, opcional) y
   `comanda_linia.proveidor_id` (opcional; al crear la línea, el preferido
@@ -160,6 +163,14 @@ están documentadas ahí mismo y en el agente `woocommerce-integration`.
   `0025` se lo dio a todos los roles que ya tenían `panell-empaquetat`.
   Desde el 25/11/2026 imprime, como Obrador, la lista desglosada (cada
   cliente y sus líneas) y la agrupada (sólo los totales por cliente).
+  Puntos 65 y 66 (09/12/2026): sólo Compres (no Empaquetat) filtra además
+  por fecha de producción de la línea (rango); los PDF no llevan el código
+  del cliente y cada línea lleva el número de la web (el interno si el
+  pedido no es web).
+- Panell Producció, filas PAQ (punt 69, 09/12/2026): «Unitats Comanda» va en
+  unidades = paquetes pedidos × `rendiments_porcs.unitats_per_paquet`
+  (GALTES y PEUS, 2; el resto, 1), editable en Rendiments Porcs — el «×2» no
+  se fija en el código.
 
 ## Decisiones de integración ya tomadas
 

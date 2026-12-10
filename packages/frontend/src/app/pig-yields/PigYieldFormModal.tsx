@@ -22,6 +22,7 @@ type FieldErrors = {
   agrupacioProduccio?: string;
   unitatsPerPorc?: string;
   kgPerUnitat?: string;
+  unitatsPerPaquet?: string;
 };
 
 function distinct<T>(values: T[]): T[] {
@@ -62,6 +63,8 @@ export function PigYieldFormModal({
   const [agrupacioProduccio, setAgrupacioProduccio] = useState(PLACEHOLDER);
   const [unitsPerPig, setUnitsPerPig] = useState('');
   const [kgPerUnit, setKgPerUnit] = useState('');
+  // Punt 69: per defecte un paquet = una unitat.
+  const [unitsPerPack, setUnitsPerPack] = useState('1');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -156,6 +159,7 @@ export function PigYieldFormModal({
         agrupacioProduccio,
         unitatsPerPorc: parseDecimalInput(unitsPerPig, 2),
         kgPerUnitat: parseDecimalInput(kgPerUnit, 3),
+        unitatsPerPaquet: parseDecimalInput(unitsPerPack, 2),
       });
     } catch (caught) {
       if (caught instanceof ApiError) {
@@ -165,7 +169,8 @@ export function PigYieldFormModal({
             detall.camp === 'categoriaId' ||
             detall.camp === 'agrupacioProduccio' ||
             detall.camp === 'unitatsPerPorc' ||
-            detall.camp === 'kgPerUnitat'
+            detall.camp === 'kgPerUnitat' ||
+            detall.camp === 'unitatsPerPaquet'
           ) {
             // El backend ja distingeix el cas típic de typo ("no coincideix
             // amb cap producte real d'aquesta categoria") amb el seu propi
@@ -236,6 +241,14 @@ export function PigYieldFormModal({
               value={kgPerUnit}
               onChange={setKgPerUnit}
               error={fieldErrors.kgPerUnitat}
+            />
+          </div>
+          <div className="flex-1">
+            <DecimalInput
+              label="Unitats per paquet"
+              value={unitsPerPack}
+              onChange={setUnitsPerPack}
+              error={fieldErrors.unitatsPerPaquet}
             />
           </div>
         </div>

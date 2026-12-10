@@ -637,6 +637,14 @@ Filtros: `?cerca=nom&tarifaId=2&actiu=true&tipus=fix`
 un campo editable (ver nota de arriba) — mandarlo no produce error, sólo se
 ignora.
 
+**`DELETE /clients/:id`** — punt 62 (09/12/2026): borrado de verdad (`204`),
+pero **sólo si el cliente no tiene ningún pedido** (tampoco cancelado: es
+histórico). Si tiene, `409 CONFLICTE` diciendo cuántos; primero hay que
+eliminar los pedidos (y los de WooCommerce no se eliminan, sólo se cancelan,
+así que un cliente con pedidos web no se puede eliminar). La FK
+`comanda.client_id` lo impide igual si hay una carrera. Si era un cliente
+web sin pedidos y vuelve a comprar, el sync lo crea otra vez (ADR-027).
+
 **`POST /clients`** — alta manual. Es el camino de los pedidos por teléfono y
 WhatsApp, que no traen ningún cliente de WooCommerce que resolver.
 
@@ -1861,6 +1869,7 @@ que también son coincidencia exacta.
       "agrupacioProduccio": "Llom",
       "unitatsPerPorc": "2.00",
       "kgPerUnitat": "3.500",
+      "unitatsPerPaquet": "1.00",
       "pesTotal": "7.000"
     }
   ],
@@ -1903,8 +1912,13 @@ Respuesta `201`, misma forma que una fila de `GET /rendiments-porcs`.
 
 **`PATCH /rendiments-porcs/:id`** — línea por línea, mismo criterio de
 edición en línea que el resto del sistema (sin ventana emergente). Cuerpo
-parcial: `unitatsPerPorc` y/o `kgPerUnitat`. `producteId` no se edita una vez
-creada la fila.
+parcial: `unitatsPerPorc`, `kgPerUnitat` y/o `unitatsPerPaquet`. `producteId`
+no se edita una vez creada la fila.
+
+`unitatsPerPaquet` (punt 69, migración `0031`): piezas que lleva cada paquete
+pedido — GALTES y PEUS de PECES NOBLES PAQ, 2; el resto, 1. Mayor que cero,
+hasta 2 decimales; en el `POST` es opcional (1 si no viene). Lo usa el Panell
+de Producció (ver abajo).
 
 **`DELETE /rendiments-porcs/:id`** — `204` sin cuerpo.
 
@@ -2005,9 +2019,15 @@ Ejemplo real (con `nombrePorcs = 5`): producto **COSTELLETA**,
 tiene valor, `kgAElaborar` queda `null`):
 
 ```
+paqPedido  = Σ unitats demanades (paquetes) × unitatsPerPaquet
 Rendiment  = unitatsPerPorc × nombrePorcs
 Diferencia = Rendiment − paqPedido
 ```
+
+Punt 69 (09/12/2026): `paqPedido` va en **unidades**, no en paquetes — la
+pantalla lo titula «Unitats Comanda». `unitatsPerPaquet` sale de Rendiments
+Porcs (1 si la agrupación no tiene fila). El ejemplo de abajo es con
+`unitatsPerPaquet = 1`.
 
 Ejemplo real: producto **PEUS**, `unitatsPerPorc = 4,00`,
 `nombrePorcs = 5`. `Rendiment = 4,00 × 5 = 20,00`. Con `paqPedido = 132,00`:

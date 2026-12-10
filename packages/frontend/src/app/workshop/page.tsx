@@ -2,12 +2,12 @@
 
 import { Fragment, useMemo, useState } from 'react';
 import { CheckCheck, ChevronRight, Printer } from 'lucide-react';
-import { AsyncCombobox, type ComboboxOption } from '@/components/ui/AsyncCombobox';
+import { type ComboboxOption } from '@/components/ui/AsyncCombobox';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ClearFiltersButton, FilterBar } from '@/components/ui/FilterBar';
 import { MultiCombobox } from '@/components/ui/MultiCombobox';
 import { DataCard, DataCardField, DataCardGrid } from '@/components/ui/DataCard';
-import { DateInput } from '@/components/ui/DateInput';
+import { DateRangeInput } from '@/components/ui/DateRangeInput';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
 import { TagSearchInput } from '@/components/ui/TagSearchInput';
@@ -415,7 +415,8 @@ export default function WorkshopPage() {
       ),
     [agrupacions],
   );
-  const [selectedClient, setSelectedClient] = useState<ComboboxOption | null>(null);
+  // Punt 64 (Ari, 09/12/2026): un o més clients alhora (el backend en fa un OR).
+  const [selectedClients, setSelectedClients] = useState<ComboboxOption[]>([]);
   const [observacionsFilter, setObservacionsFilter] = useState(ALL_FEM);
   const [treballFilter, setTreballFilter] = useState(ALL_FEM);
   const [envasatFilter, setEnvasatFilter] = useState(ALL);
@@ -428,7 +429,9 @@ export default function WorkshopPage() {
     if (proveidorFilter === SENSE_PROVEIDOR) return 'sense';
     return proveidors.find((proveidor) => proveidor.nom === proveidorFilter)?.id;
   }, [proveidorFilter, proveidors]);
-  const [productionDateFilter, setProductionDateFilter] = useState('');
+  // Punt 63 (09/12/2026): rang des de / fins a (abans, una sola data).
+  const [productionDateFrom, setProductionDateFrom] = useState('');
+  const [productionDateTo, setProductionDateTo] = useState('');
 
   // Mode LOCAL (filtrant `catalog` ja carregat), mateix criteri que
   // Producte a OrderForm.tsx — ver lib/productSearch.ts.
@@ -448,7 +451,7 @@ export default function WorkshopPage() {
       ...(selectedAgrupacions.length > 0
         ? { agrupacioProduccio: selectedAgrupacions.map((item) => item.label) }
         : {}),
-      ...(selectedClient !== null ? { clientId: selectedClient.id } : {}),
+      ...(selectedClients.length > 0 ? { clientId: selectedClients.map((item) => item.id) } : {}),
       ...(observacionsFilter !== ALL_FEM
         ? {
             observacions:
@@ -468,13 +471,12 @@ export default function WorkshopPage() {
       ...(envasatFilter !== ALL ? { envasat: envasatFilter } : {}),
       ...(formatFilter !== ALL ? { format: formatFilter } : {}),
       ...(proveidorId !== undefined ? { proveidorId } : {}),
-      ...(productionDateFilter
-        ? { dataProduccioDes: productionDateFilter, dataProduccioFins: productionDateFilter }
-        : {}),
+      ...(productionDateFrom ? { dataProduccioDes: productionDateFrom } : {}),
+      ...(productionDateTo ? { dataProduccioFins: productionDateTo } : {}),
     }),
     [
       selectedAgrupacions,
-      selectedClient,
+      selectedClients,
       observacionsFilter,
       treballFilter,
       selectedCategories,
@@ -483,7 +485,8 @@ export default function WorkshopPage() {
       envasatFilter,
       formatFilter,
       proveidorId,
-      productionDateFilter,
+      productionDateFrom,
+      productionDateTo,
     ],
   );
 
@@ -567,12 +570,20 @@ export default function WorkshopPage() {
       selectedProducts.length > 0 &&
         `Productes: ${selectedProducts.map((item) => item.label).join(', ')}`,
       productSearches.length > 0 && `Cerca producte: ${productSearches.join(', ')}`,
-      selectedClient && `Client: ${selectedClient.label}`,
+      selectedClients.length > 0 &&
+        `${selectedClients.length > 1 ? 'Clients' : 'Client'}: ${selectedClients.map((item) => item.label).join(', ')}`,
       observacionsFilter !== ALL_FEM && observacionsFilter,
       envasatFilter !== ALL && `Envasat: ${envasatFilter}`,
       formatFilter !== ALL && `Format: ${formatFilter}`,
       proveidorFilter !== ALL && `Proveïdor: ${proveidorFilter}`,
-      productionDateFilter && `Data producció: ${formatData(productionDateFilter, false)}`,
+      (productionDateFrom || productionDateTo) &&
+        `Data producció: ${
+          productionDateFrom && productionDateTo
+            ? `${formatData(productionDateFrom, false)} - ${formatData(productionDateTo, false)}`
+            : productionDateFrom
+              ? `des del ${formatData(productionDateFrom, false)}`
+              : `fins al ${formatData(productionDateTo, false)}`
+        }`,
       ambTreball && treballFilter !== ALL_FEM && `Estat línia: ${treballFilter}`,
     ].filter((etiqueta): etiqueta is string => Boolean(etiqueta));
   }
@@ -581,29 +592,52 @@ export default function WorkshopPage() {
   // (sempre tot desplegat, encara que a pantalla estigui plegat), amb els
   // mateixos filtres. Tasca 49: la versió agrupada només porta la fila
   // d'acumulats de cada producte, sense les línies de comanda.
-  async function handlePrintScreen(desglossat: boolean) {
+  // Punt 59 (09/12/2026): «pantalla» imprimeix la llista tal com es veu:
+  // els productes desplegats amb les seves línies i els plegats només amb
+  // la fila d'acumulats.
+  async function handlePrintScreen(mode: 'desglossat' | 'agrupat' | 'pantalla') {
     if (!totals) return;
     setIsPrinting(true);
     setPrintError(null);
     try {
-      if (!desglossat) {
+      if (mode === 'agrupat') {
         await descarregarPdfObradorAgrupat({ grups, totals, filtres: etiquetesFiltres(true) });
         return;
       }
-      const linies = await obtenirTotesLesPagines((pagina) =>
-        api.get<PanellObradorApi>('/panells/obrador', { ...filters, mida: 200, pagina }),
-      );
       const liniesPerProducte = new Map<number, FilaPanellObradorApi[]>();
-      for (const linia of linies) {
-        const delProducte = liniesPerProducte.get(linia.producte.id) ?? [];
-        delProducte.push(linia);
-        liniesPerProducte.set(linia.producte.id, delProducte);
+      if (mode === 'pantalla') {
+        const desplegats = grups.filter((grup) => obertes.has(grup.producte.id));
+        const linies = await Promise.all(
+          desplegats.map((grup) =>
+            obtenirTotesLesPagines((pagina) =>
+              api.get<PanellObradorApi>('/panells/obrador', {
+                ...filters,
+                producteId: grup.producte.id,
+                mida: 200,
+                pagina,
+              }),
+            ),
+          ),
+        );
+        desplegats.forEach((grup, index) => {
+          liniesPerProducte.set(grup.producte.id, linies[index] ?? []);
+        });
+      } else {
+        const linies = await obtenirTotesLesPagines((pagina) =>
+          api.get<PanellObradorApi>('/panells/obrador', { ...filters, mida: 200, pagina }),
+        );
+        for (const linia of linies) {
+          const delProducte = liniesPerProducte.get(linia.producte.id) ?? [];
+          delProducte.push(linia);
+          liniesPerProducte.set(linia.producte.id, delProducte);
+        }
       }
       await descarregarPdfObradorPantalla({
         grups,
         liniesPerProducte,
         totals,
         filtres: etiquetesFiltres(true),
+        comAPantalla: mode === 'pantalla',
       });
     } catch (caught) {
       setPrintError(
@@ -676,7 +710,7 @@ export default function WorkshopPage() {
 
   function clearFilters() {
     setSelectedAgrupacions([]);
-    setSelectedClient(null);
+    setSelectedClients([]);
     setObservacionsFilter(ALL_FEM);
     setTreballFilter(ALL_FEM);
     setSelectedProducts([]);
@@ -686,7 +720,8 @@ export default function WorkshopPage() {
     setEnvasatFilter(ALL);
     setFormatFilter(ALL);
     setProveidorFilter(ALL);
-    setProductionDateFilter('');
+    setProductionDateFrom('');
+    setProductionDateTo('');
   }
 
   return (
@@ -723,7 +758,16 @@ export default function WorkshopPage() {
               </button>
               <button
                 type="button"
-                onClick={() => handlePrintScreen(true)}
+                onClick={() => handlePrintScreen('pantalla')}
+                disabled={isLoading || isPrinting || grups.length === 0}
+                className="flex items-center justify-center gap-2 rounded-full border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Printer className="h-4 w-4" />
+                Imprimir el que es veu
+              </button>
+              <button
+                type="button"
+                onClick={() => handlePrintScreen('desglossat')}
                 disabled={isLoading || isPrinting || grups.length === 0}
                 className="flex items-center justify-center gap-2 rounded-full border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
               >
@@ -732,7 +776,7 @@ export default function WorkshopPage() {
               </button>
               <button
                 type="button"
-                onClick={() => handlePrintScreen(false)}
+                onClick={() => handlePrintScreen('agrupat')}
                 disabled={isLoading || isPrinting || grups.length === 0}
                 className="flex items-center justify-center gap-2 rounded-full border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
               >
@@ -797,10 +841,12 @@ export default function WorkshopPage() {
             onChange={setFormatFilter}
             allLabel={ALL}
           />
-          <DateInput
+          <DateRangeInput
             label="Data de producció"
-            value={productionDateFilter}
-            onChange={setProductionDateFilter}
+            from={productionDateFrom}
+            to={productionDateTo}
+            onFromChange={setProductionDateFrom}
+            onToChange={setProductionDateTo}
           />
           <SimpleDropdown
             label="Observacions"
@@ -843,12 +889,12 @@ export default function WorkshopPage() {
             debounceMs={0}
             loadOptions={loadProductOptions}
           />
-          <AsyncCombobox
-            label="Client"
-            value={selectedClient?.id ?? null}
-            displayValue={selectedClient?.label ?? ''}
+          <MultiCombobox
+            label="Clients"
+            selected={selectedClients}
+            onChange={setSelectedClients}
             placeholder="Cercar client..."
-            onChange={setSelectedClient}
+            addMorePlaceholder="Afegir un altre client..."
             loadOptions={loadClientOptions}
           />
           <ClearFiltersButton onClick={clearFilters} />

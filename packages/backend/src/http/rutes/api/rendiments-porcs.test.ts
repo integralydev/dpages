@@ -91,6 +91,8 @@ describe('API negoci — /rendiments-porcs (Postgres real, esquema aislado)', ()
     expect(cuerpo.unitatsPerPorc).toBe('2.00');
     expect(cuerpo.kgPerUnitat).toBe('3.500');
     expect(cuerpo.pesTotal).toBe('7.000');
+    // Punt 69: sense unitatsPerPaquet, 1 per defecte.
+    expect(cuerpo.unitatsPerPaquet).toBe('1.00');
     rendimentId = cuerpo.id;
 
     await fastify.close();
@@ -256,6 +258,28 @@ describe('API negoci — /rendiments-porcs (Postgres real, esquema aislado)', ()
     expect(cuerpo.unitatsPerPorc).toBe('4.00');
     expect(cuerpo.kgPerUnitat).toBe('3.500');
     expect(cuerpo.pesTotal).toBe('14.000');
+
+    await fastify.close();
+  });
+
+  it('PATCH /rendiments-porcs/:id actualitza unitatsPerPaquet i rebutja zero (punt 69)', async () => {
+    const fastify = construirServidor();
+    const res = await fastify.inject({
+      method: 'PATCH',
+      url: `/api/v1/rendiments-porcs/${rendimentId}`,
+      payload: { unitatsPerPaquet: '2.00' },
+    });
+    expect(res.statusCode).toBe(200);
+    const cuerpo = cuerpoJson<RendimentPorcApi>(res);
+    expect(cuerpo.unitatsPerPaquet).toBe('2.00');
+    expect(cuerpo.unitatsPerPorc).toBe('4.00');
+
+    const zero = await fastify.inject({
+      method: 'PATCH',
+      url: `/api/v1/rendiments-porcs/${rendimentId}`,
+      payload: { unitatsPerPaquet: '0' },
+    });
+    expect(zero.statusCode).toBe(400);
 
     await fastify.close();
   });

@@ -316,6 +316,36 @@ describe('API negoci — GET /panells/produccio (Postgres real, esquema aislado)
     await fastify.close();
   });
 
+  it('punt 69 — PAQ: paqPedido va en unitats (paquets × unitatsPerPaquet) i la diferència també', async () => {
+    await entorn.poolTest.query(
+      `UPDATE rendiments_porcs SET unitats_per_paquet = 2 WHERE agrupacio_produccio = 'GALTES'`,
+    );
+    const fastify = construirServidor();
+    try {
+      const res = await fastify.inject({
+        method: 'GET',
+        url: `/api/v1/panells/produccio?nombrePorcs=5&dataDes=${DATA}&dataFins=${DATA}&mida=50`,
+      });
+      expect(res.statusCode).toBe(200);
+      const porAgrupacio = new Map(
+        cuerpoJson<PanellProduccioApi>(res).dades.map((f) => [f.agrupacioProduccio, f]),
+      );
+      // 70 paquets × 2 = 140 unitats; rendiment 10 → diferència -130.
+      expect(porAgrupacio.get('GALTES')).toMatchObject({
+        paqPedido: '140.00',
+        rendiment: '10.00',
+        diferencia: '-130.00',
+      });
+      // La resta (unitatsPerPaquet = 1) no canvia.
+      expect(porAgrupacio.get('ORELLA')).toMatchObject({ paqPedido: '35.00' });
+    } finally {
+      await entorn.poolTest.query(
+        `UPDATE rendiments_porcs SET unitats_per_paquet = 1 WHERE agrupacio_produccio = 'GALTES'`,
+      );
+      await fastify.close();
+    }
+  });
+
   it('capa 24 — kgJamon/kgRecortes/kgPaletillas escalan linealmente con nombrePorcs (12/6/7 kg por cerdo, Francesc)', async () => {
     const fastify = construirServidor();
 

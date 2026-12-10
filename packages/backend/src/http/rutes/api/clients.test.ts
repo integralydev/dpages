@@ -333,4 +333,46 @@ describe('API negoci — /clients (Postgres real, esquema aislado)', () => {
       await fastify.close();
     });
   });
+
+  describe('DELETE /clients/:id (punt 62)', () => {
+    it("no s'elimina si té comandes (també cancel·lades); sense comandes, sí", async () => {
+      const fastify = construirServidor();
+      const ambComanda = await entorn.poolTest.query<{ id: string; id_seq: string }>(
+        `INSERT INTO client (nom, poblacio) VALUES ('Client C [redactat]', 'Vic') RETURNING id, id_seq`,
+      );
+      await entorn.poolTest.query(
+        `INSERT INTO comanda (origen_id, client_id, estat, data_comanda)
+         VALUES ((SELECT id FROM origen_comanda WHERE codi = 'manual'), $1, 'cancellada', '2026-08-01')`,
+        [ambComanda.rows[0]!.id],
+      );
+      const bloquejat = await fastify.inject({
+        method: 'DELETE',
+        url: `/api/v1/clients/${ambComanda.rows[0]!.id_seq}`,
+      });
+      expect(bloquejat.statusCode).toBe(409);
+      expect(bloquejat.json()).toMatchObject({
+        error: { codi: 'CONFLICTE', missatge: expect.stringContaining('1 comanda') as string },
+      });
+
+      const lliure = await fastify.inject({
+        method: 'POST',
+        url: '/api/v1/clients',
+        payload: { nom: 'Client D [redactat]', poblacio: 'Vic' } satisfies ClientCreacioApi,
+      });
+      const lliureId = cuerpoJson<ClientApi>(lliure).id;
+      const esborrat = await fastify.inject({
+        method: 'DELETE',
+        url: `/api/v1/clients/${lliureId}`,
+      });
+      expect(esborrat.statusCode).toBe(204);
+      const noTrobat = await fastify.inject({
+        method: 'DELETE',
+        url: `/api/v1/clients/${lliureId}`,
+      });
+      expect(noTrobat.statusCode).toBe(404);
+      const idInvalid = await fastify.inject({ method: 'DELETE', url: '/api/v1/clients/abc' });
+      expect(idInvalid.statusCode).toBe(404);
+      await fastify.close();
+    });
+  });
 });

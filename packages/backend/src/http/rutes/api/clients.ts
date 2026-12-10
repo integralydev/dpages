@@ -331,4 +331,48 @@ export function registrarRutesClients(fastify: FastifyInstance): void {
       }
     },
   );
+
+  /**
+   * Punt 62 (09/12/2026): esborrat de veritat, però només si el client no
+   * té cap comanda (tampoc cancel·lades: són històric). La FK
+   * `comanda.client_id` (NO ACTION) ja ho impedeix; aquí es compta abans
+   * per donar un missatge clar. Per esborrar-lo, primer s'han d'esborrar
+   * les seves comandes. Si era un client web i torna a comprar, el sync el
+   * tornarà a crear (ADR-027).
+   */
+  fastify.delete(
+    '/clients/:id',
+    { preHandler: crearGuardaModul('tarifes-clients') },
+    async (req, reply) => {
+      const idPublic = parsearIdPublic((req.params as { id: string }).id);
+      if (idPublic === null) return enviarNoTrobat(reply, 'Client no trobat');
+
+      const us = await pool.query<{ id: string; comandes: string }>(
+        `SELECT cl.id,
+                (SELECT count(*) FROM comanda c WHERE c.client_id = cl.id) AS comandes
+         FROM client cl WHERE cl.id_seq = $1`,
+        [idPublic],
+      );
+      const fila = us.rows[0];
+      if (!fila) return enviarNoTrobat(reply, 'Client no trobat');
+      const comandes = Number(fila.comandes);
+      if (comandes > 0) {
+        return enviarConflicte(
+          reply,
+          `No es pot eliminar: té ${comandes} comanda(es). Primer s'han d'eliminar les comandes.`,
+        );
+      }
+      try {
+        await pool.query('DELETE FROM client WHERE id = $1', [fila.id]);
+      } catch (err) {
+        // Carrera: algú li ha creat una comanda entre la comprovació i l'esborrat.
+        if ((err as { code?: string }).code === '23503') {
+          return enviarConflicte(reply, 'No es pot eliminar: ara mateix té una comanda nova');
+        }
+        throw err;
+      }
+      reply.code(204);
+      return;
+    },
+  );
 }

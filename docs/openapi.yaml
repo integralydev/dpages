@@ -289,6 +289,10 @@ paths:
               properties:
                 unitatsPerPorc: { type: string, example: '2.00' }
                 kgPerUnitat: { type: string, example: '3.500' }
+                unitatsPerPaquet:
+                  type: string
+                  example: '2.00'
+                  description: Punt 69. Mayor que cero, hasta 2 decimales.
       responses:
         '200':
           description: Ficha actualizada
@@ -505,6 +509,18 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Client' }
         '404': { $ref: '#/components/responses/NoTrobat' }
+    delete:
+      tags: [Clients]
+      summary: >-
+        Eliminar un cliente (punt 62) — sólo si no tiene ninguna comanda,
+        tampoco cancel·lada. Si tiene, 409 diciendo cuántas: primero hay
+        que eliminar las comandes.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '204': { description: Cliente eliminado }
+        '404': { $ref: '#/components/responses/NoTrobat' }
+        '409': { $ref: '#/components/responses/Conflicte' }
 
   /api/v1/transportistes:
     get:
@@ -1099,8 +1115,12 @@ paths:
           schema: { type: string }
         - name: clientId
           in: query
-          description: Tarea 25 (01/10/2026). Cliente del pedido.
-          schema: { type: integer }
+          description: >-
+            Tarea 25 (01/10/2026). Cliente del pedido. Punt 64 (09/12/2026):
+            repetible, varios valores = líneas de cualquiera de esos clientes.
+          style: form
+          explode: true
+          schema: { type: array, items: { type: integer } }
         - name: agrupacioProduccio
           in: query
           description: >-
@@ -1275,6 +1295,17 @@ paths:
           description: >-
             Capa 37. Rango sobre dataLliurament. Capa 36: incluye el día
             completo.
+          schema: { type: string, format: date }
+        - name: dataProduccioDes
+          in: query
+          description: >-
+            Punt 65 (09/12/2026). Rango sobre la fecha de producción de la
+            LÍNEA, como Obrador. Sólo lo usa el Panell de Compres (la pantalla
+            de Empaquetat no lo muestra).
+          schema: { type: string, format: date }
+        - name: dataProduccioFins
+          in: query
+          description: Punt 65. Ver dataProduccioDes; incluye el día completo.
           schema: { type: string, format: date }
         - name: transportistaId
           in: query
@@ -2392,6 +2423,13 @@ components:
           description: Derivado de producte.agrupacioProduccio — sólo lectura.
         unitatsPerPorc: { type: string, example: '2.00' }
         kgPerUnitat: { type: string, example: '3.500' }
+        unitatsPerPaquet:
+          type: string
+          example: '1.00'
+          description: >-
+            Punt 69: piezas por paquete pedido (GALTES y PEUS, 2; por defecto
+            1). El Panell de Producció multiplica por este valor los paquetes
+            pedidos (paqPedido).
         pesTotal:
           type: string
           example: '7.000'
@@ -2407,6 +2445,10 @@ components:
         producteId: { type: integer }
         unitatsPerPorc: { type: string, example: '2.00' }
         kgPerUnitat: { type: string, example: '3.500' }
+        unitatsPerPaquet:
+          type: string
+          example: '1.00'
+          description: Punt 69. Opcional, 1 si no viene; mayor que cero.
 
     OrigenComanda:
       type: object
@@ -2447,7 +2489,10 @@ components:
         paqPedido:
           type: string
           nullable: true
-          description: Null cuando agrupacioRendiment es KG o MAGRE (no aplica).
+          description: >-
+            Null cuando agrupacioRendiment es KG o MAGRE (no aplica). Punt 69:
+            en unidades — paquetes pedidos × unitatsPerPaquet del rendimiento
+            (1 si la agrupación no tiene).
         kgAElaborar:
           type: string
           nullable: true

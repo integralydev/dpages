@@ -377,17 +377,23 @@ const COLUMNES_OBRADOR_PANTALLA: ColumnaPdf[] = [
 /**
  * El Panell Obrador desplegat sencer: una fila per producte amb els
  * acumulats i, a sota, totes les seves línies que compleixen els filtres.
+ * Punt 59 (09/12/2026): amb `comAPantalla`, és la llista tal com es veu:
+ * només porten línies a sota els productes desplegats a pantalla
+ * (`liniesPerProducte` només té els desplegats); la resta, només la fila
+ * d'acumulats.
  */
 export function descarregarPdfObradorPantalla({
   grups,
   liniesPerProducte,
   totals,
   filtres,
+  comAPantalla = false,
 }: {
   grups: FilaPanellObradorAcumulatApi[];
   liniesPerProducte: Map<number, FilaPanellObradorApi[]>;
   totals: { linies: number; totalKg: string; totalUnitats: string };
   filtres: string[];
+  comAPantalla?: boolean;
 }): Promise<void> {
   const files: string[][] = [];
   const destacades = new Set<number>();
@@ -421,8 +427,8 @@ export function descarregarPdfObradorPantalla({
     }
   }
   return descarregarPdfLlistat({
-    titol: "Panell d'Obrador (desglossat)",
-    nomFitxer: 'panell-obrador-desglossat',
+    titol: comAPantalla ? "Panell d'Obrador" : "Panell d'Obrador (desglossat)",
+    nomFitxer: comAPantalla ? 'panell-obrador' : 'panell-obrador-desglossat',
     columnes: COLUMNES_OBRADOR_PANTALLA,
     resum: resumObrador(grups, totals),
     filtres,
@@ -502,9 +508,10 @@ function resumCompres(totals: TotalsPanellCompresApi): string {
   ].join(' · ');
 }
 
-// 273 mm útils.
+// 273 mm útils. Punt 66 (09/12/2026): la primera columna és el núm. de la
+// web de cada línia (p. ex. 6712), no el codi del client.
 const COLUMNES_COMPRES_DESGLOSSAT: ColumnaPdf[] = [
-  { titol: 'Comanda', ample: 22 },
+  { titol: 'Web', ample: 22 },
   { titol: 'Producte', ample: 62 },
   { titol: 'Categoria', ample: 28 },
   { titol: 'Obs. empaquetat', ample: 53 },
@@ -538,7 +545,7 @@ export function descarregarPdfCompresDesglossat({
   for (const grup of grups) {
     destacades.add(files.length);
     files.push([
-      grup.client?.codi ?? '-',
+      '',
       `${nomClientCompres(grup)} (${comptarComandes(grup.comandes)})`,
       '',
       '',
@@ -551,7 +558,9 @@ export function descarregarPdfCompresDesglossat({
     for (const linia of liniesPerClient.get(grup.client?.id ?? 0) ?? []) {
       const enviada = linia.confirmatA !== null;
       files.push([
-        linia.num,
+        // Les comandes que no són de la web (telèfon, correu, WhatsApp) no
+        // tenen núm. web: hi va el núm. intern per no perdre la referència.
+        linia.numWoo ?? linia.num,
         linia.codi ? `${linia.codi} · ${linia.producte}` : linia.producte,
         linia.categoria ?? '-',
         linia.obsEmpaquetat ?? '',
@@ -575,10 +584,9 @@ export function descarregarPdfCompresDesglossat({
   });
 }
 
-// 273 mm útils.
+// 273 mm útils. Punt 66: sense el codi del client.
 const COLUMNES_COMPRES_AGRUPAT: ColumnaPdf[] = [
-  { titol: 'Codi', ample: 25 },
-  { titol: 'Client', ample: 108, negreta: true },
+  { titol: 'Client', ample: 133, negreta: true },
   { titol: 'Comandes', ample: 20, alineacio: 'right' },
   { titol: 'Unitats demanades', ample: 24, alineacio: 'right' },
   { titol: 'Unitats lliurades', ample: 24, alineacio: 'right' },
@@ -605,7 +613,6 @@ export function descarregarPdfCompresAgrupat({
     filtres,
     senseFiltres: 'Filtres: cap (totes les línies)',
     files: grups.map((grup) => [
-      grup.client?.codi ?? '-',
       nomClientCompres(grup),
       String(grup.comandes),
       formatDecimal(grup.unitatsDemanades, 2),

@@ -195,14 +195,16 @@ export async function construirFiltresObrador(
     condicions.push(`p.envasat = $${valors.length + 1}`);
     valors.push(query.envasat.trim());
   }
-  // Tasca 25 (01/10/2026): client de la comanda.
-  const clientUuid = await resolverFiltreEntitat(reply, query.clientId, 'clientId', (id) =>
+  // Tasca 25 (01/10/2026): client de la comanda. Punt 64 (Ari, 09/12/2026):
+  // `?clientId=` repetible = línies de qualsevol d'aquests clients (mateix
+  // mecanisme que categoriaId); un sol valor funciona igual que abans.
+  const clientUuids = await resolverFiltreEntitats(reply, query.clientId, 'clientId', (id) =>
     resolverClientUuid(pool, id),
   );
-  if (clientUuid === null) return null;
-  if (clientUuid !== undefined) {
-    condicions.push(`c.client_id = $${valors.length + 1}`);
-    valors.push(clientUuid);
+  if (clientUuids === null) return null;
+  if (clientUuids !== undefined) {
+    condicions.push(`c.client_id = ANY($${valors.length + 1}::uuid[])`);
+    valors.push(clientUuids);
   }
   // Tasca 28: una o més agrupacions de producció (OR), repetible igual que
   // ?producte=. Coincidència exacta.
@@ -268,6 +270,17 @@ async function construirFiltresEmpaquetat(
   if (typeof query.dataLliuramentFins === 'string' && query.dataLliuramentFins !== '') {
     condicions.push(condicioDataFinsInclusiva('c.data_lliurament', valors.length + 1));
     valors.push(query.dataLliuramentFins);
+  }
+  // Punt 65 (09/12/2026): data de producció de la LÍNIA, rang des de / fins
+  // a, mateix criteri que Obrador. Només la fa servir el Panell de Compres
+  // (Empaquetat no mostra el filtre).
+  if (typeof query.dataProduccioDes === 'string' && query.dataProduccioDes !== '') {
+    condicions.push(`cl.data_produccio >= $${valors.length + 1}`);
+    valors.push(query.dataProduccioDes);
+  }
+  if (typeof query.dataProduccioFins === 'string' && query.dataProduccioFins !== '') {
+    condicions.push(condicioDataFinsInclusiva('cl.data_produccio', valors.length + 1));
+    valors.push(query.dataProduccioFins);
   }
   // Un o més transportistes (tasca 22): OR entre ells.
   const transportistaUuids = await resolverFiltreEntitats(
@@ -1198,7 +1211,9 @@ export function registrarRutesPanells(fastify: FastifyInstance): void {
               MAX(rp.unitats_per_porc) AS unitats_per_porc,
               MAX(rp.kg_per_unitat) AS kg_per_unitat,
               SUM(cl.pes_calculat_kg)::numeric(14,3) AS kg_a_elaborar,
-              SUM(cl.unitats_demanades) AS paq_pedido
+              -- Punt 69: en unitats, no en paquets (GALTES i PEUS, 2 per
+              -- paquet). Sense fila de rendiment, 1.
+              SUM(cl.unitats_demanades) * COALESCE(MAX(rp.unitats_per_paquet), 1) AS paq_pedido
        FROM comanda_linia cl
        JOIN comanda c ON c.id = cl.comanda_id
        JOIN producte p ON p.id = cl.producte_id

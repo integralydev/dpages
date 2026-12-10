@@ -23,6 +23,16 @@ const GUARD_RENDIMENTS_PORCS = crearGuardaModul('rendiments-porcs');
 const REGEX_UNITATS_PER_PORC = /^\d+(\.\d{1,2})?$/;
 const REGEX_KG_PER_UNITAT = /^\d+(\.\d{1,3})?$/;
 
+/** Punt 69: més gran que zero (CHECK de la migració 0031), com a molt 2 decimals. */
+function esUnitatsPerPaquetValid(valor: unknown): valor is string {
+  return typeof valor === 'string' && REGEX_UNITATS_PER_PORC.test(valor) && Number(valor) > 0;
+}
+
+const ERROR_UNITATS_PER_PAQUET = {
+  camp: 'unitatsPerPaquet',
+  missatge: 'ha de ser un número més gran que zero amb com a màxim 2 decimals',
+};
+
 interface FilaRendimentPorc {
   id_seq: string;
   agrupacio_rendiment: string;
@@ -30,6 +40,7 @@ interface FilaRendimentPorc {
   agrupacio_produccio: string;
   unitats_per_porc: string;
   kg_per_unitat: string;
+  unitats_per_paquet: string;
   pes_total: string;
 }
 
@@ -46,6 +57,7 @@ function aApi(fila: FilaRendimentPorc): RendimentPorcApi {
     agrupacioProduccio: fila.agrupacio_produccio,
     unitatsPerPorc: fila.unitats_per_porc,
     kgPerUnitat: fila.kg_per_unitat,
+    unitatsPerPaquet: fila.unitats_per_paquet,
     pesTotal: fila.pes_total,
   };
 }
@@ -61,7 +73,7 @@ function aApi(fila: FilaRendimentPorc): RendimentPorcApi {
 const SELECT_RENDIMENT = `
   SELECT r.id_seq, cat.agrupacio_rendiment,
          cat.nom AS categoria_nom, r.agrupacio_produccio,
-         r.unitats_per_porc, r.kg_per_unitat,
+         r.unitats_per_porc, r.kg_per_unitat, r.unitats_per_paquet,
          (r.unitats_per_porc * r.kg_per_unitat)::NUMERIC(10,3) AS pes_total
   FROM rendiments_porcs r
   JOIN categoria_producte cat ON cat.id = r.categoria_id
@@ -133,6 +145,7 @@ export function registrarRutesRendimentsPorcs(fastify: FastifyInstance): void {
       agrupacioProduccio: string;
       unitatsPerPorc: string;
       kgPerUnitat: string;
+      unitatsPerPaquet: string;
     }>;
 
     if (cos.categoriaId === undefined || !Number.isInteger(cos.categoriaId)) {
@@ -157,6 +170,12 @@ export function registrarRutesRendimentsPorcs(fastify: FastifyInstance): void {
     if (!cos.kgPerUnitat || !REGEX_KG_PER_UNITAT.test(cos.kgPerUnitat)) {
       return enviarValidacio(reply, 'kgPerUnitat ha de ser un número vàlid (ex. "3.500")', [
         { camp: 'kgPerUnitat', missatge: 'ha de ser un número vàlid amb com a màxim 3 decimals' },
+      ]);
+    }
+    // Punt 69: opcional en crear (per defecte 1, un paquet = una unitat).
+    if (cos.unitatsPerPaquet !== undefined && !esUnitatsPerPaquetValid(cos.unitatsPerPaquet)) {
+      return enviarValidacio(reply, 'unitatsPerPaquet ha de ser un número més gran que zero', [
+        ERROR_UNITATS_PER_PAQUET,
       ]);
     }
 
@@ -202,9 +221,16 @@ export function registrarRutesRendimentsPorcs(fastify: FastifyInstance): void {
 
     try {
       const inserit = await pool.query<{ id_seq: string }>(
-        `INSERT INTO rendiments_porcs (categoria_id, agrupacio_produccio, unitats_per_porc, kg_per_unitat)
-         VALUES ($1, $2, $3, $4) RETURNING id_seq`,
-        [categoria.rows[0].id, agrupacioProduccio, cos.unitatsPerPorc, cos.kgPerUnitat],
+        `INSERT INTO rendiments_porcs
+           (categoria_id, agrupacio_produccio, unitats_per_porc, kg_per_unitat, unitats_per_paquet)
+         VALUES ($1, $2, $3, $4, COALESCE($5::numeric, 1)) RETURNING id_seq`,
+        [
+          categoria.rows[0].id,
+          agrupacioProduccio,
+          cos.unitatsPerPorc,
+          cos.kgPerUnitat,
+          cos.unitatsPerPaquet ?? null,
+        ],
       );
 
       const creat = await pool.query<FilaRendimentPorc>(`${SELECT_RENDIMENT} WHERE r.id_seq = $1`, [
@@ -238,7 +264,11 @@ export function registrarRutesRendimentsPorcs(fastify: FastifyInstance): void {
       // (issues #3/#4 — mateix criteri que producteId abans d'aquesta
       // migració, i que codi a PATCH /clients/:id): no es llegeixen del cos
       // encara que vinguin, no hi ha camp per a ells acà.
-      const cos = req.body as Partial<{ unitatsPerPorc: string; kgPerUnitat: string }>;
+      const cos = req.body as Partial<{
+        unitatsPerPorc: string;
+        kgPerUnitat: string;
+        unitatsPerPaquet: string;
+      }>;
 
       if (
         cos.unitatsPerPorc !== undefined &&
@@ -259,14 +289,25 @@ export function registrarRutesRendimentsPorcs(fastify: FastifyInstance): void {
           { camp: 'kgPerUnitat', missatge: 'ha de ser un número vàlid amb com a màxim 3 decimals' },
         ]);
       }
+      if (cos.unitatsPerPaquet !== undefined && !esUnitatsPerPaquetValid(cos.unitatsPerPaquet)) {
+        return enviarValidacio(reply, 'unitatsPerPaquet ha de ser un número més gran que zero', [
+          ERROR_UNITATS_PER_PAQUET,
+        ]);
+      }
 
       const resultat = await pool.query<{ id: string }>(
         `UPDATE rendiments_porcs SET
          unitats_per_porc = COALESCE($2, unitats_per_porc),
-         kg_per_unitat = COALESCE($3, kg_per_unitat)
+         kg_per_unitat = COALESCE($3, kg_per_unitat),
+         unitats_per_paquet = COALESCE($4, unitats_per_paquet)
        WHERE id_seq = $1
        RETURNING id`,
-        [idPublic, cos.unitatsPerPorc ?? null, cos.kgPerUnitat ?? null],
+        [
+          idPublic,
+          cos.unitatsPerPorc ?? null,
+          cos.kgPerUnitat ?? null,
+          cos.unitatsPerPaquet ?? null,
+        ],
       );
       if (!resultat.rows[0]) return enviarNoTrobat(reply, 'Rendiment no trobat');
 

@@ -88,7 +88,9 @@ function ProductionCard({
 
       <div className="mt-3">
         <DataCardGrid>
-          <DataCardField label="Paq. Comanda">{formatBackendDecimal(row.paqPedido)}</DataCardField>
+          <DataCardField label="Unitats Comanda">
+            {formatBackendDecimal(row.paqPedido)}
+          </DataCardField>
           <DataCardField label="Kg a Elaborar">{formatDecimal(row.kgAElaborar, 3)}</DataCardField>
           <DataCardField label="Rendiment">
             {showRendiment ? formatBackendDecimal(row.rendiment) : '—'}
@@ -434,8 +436,9 @@ export default function ProductionPage() {
                   <th className="w-[22%] px-3 py-2 text-left font-medium text-gray-500 break-words">
                     Agrupació Producció
                   </th>
+                  {/* Punt 69: paquets demanats × «Unitats per paquet» de Rendiments Porcs. */}
                   <th className="w-[16%] px-3 py-2 text-right font-medium text-gray-500 break-words">
-                    Paq. Comanda
+                    Unitats Comanda
                   </th>
                   <th className="w-[16%] px-3 py-2 text-right font-medium text-gray-500 break-words">
                     Kg a Elaborar

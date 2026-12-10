@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { CheckCheck } from 'lucide-react';
 import { PackagingFilterBar, usePackagingFilters } from '@/components/packaging/PackagingFilters';
 import { PackagingCard, PackagingRow } from '@/components/packaging/PackagingLines';
@@ -24,6 +24,7 @@ export default function PackagingPage() {
     data,
     totals,
     paginacio,
+    pagina,
     setPagina,
     isLoading,
     error,
@@ -31,6 +32,31 @@ export default function PackagingPage() {
     saveLliurament,
     undoLliurament,
   } = usePanellEmpaquetat(filters);
+
+  // Punt 60 (Ari, 09/12/2026): en desar una línia, baixa al final de la
+  // pàgina que s'està veient (no salta a una altra pàgina ni es perd entre
+  // les enviades) i l'última desada queda destacada, per trobar fàcilment
+  // on s'ha posat l'últim producte. Si se'n desen més, s'apilen a sota en
+  // l'ordre en què s'han desat. Només a la pantalla: en canviar de pàgina o
+  // de filtres (o recarregar), la llista torna a l'ordre de sempre.
+  const [desades, setDesades] = useState<FilaPanellEmpaquetatApi[]>([]);
+  const clauVista = `${JSON.stringify(filters)}|${pagina}`;
+  const [clauVistaAnterior, setClauVistaAnterior] = useState(clauVista);
+  if (clauVista !== clauVistaAnterior) {
+    setClauVistaAnterior(clauVista);
+    setDesades([]);
+  }
+  const files = useMemo(() => {
+    if (desades.length === 0) return data;
+    const idsDesades = new Set(desades.map((linia) => linia.liniaId));
+    const actuals = new Map(data.map((linia) => [linia.liniaId, linia]));
+    return [
+      ...data.filter((linia) => !idsDesades.has(linia.liniaId)),
+      // La versió recarregada si encara és a la pàgina; si no, la desada.
+      ...desades.map((linia) => actuals.get(linia.liniaId) ?? linia),
+    ];
+  }, [data, desades]);
+  const idDestacada = desades.at(-1)?.liniaId ?? null;
 
   // Issue #19 — estat del diàleg de confirmació de "desfer" alçat a la
   // pàgina (mateix patró que categories/page.tsx amb categoryToDelete): un
@@ -58,6 +84,9 @@ export default function PackagingPage() {
     const result = await undoLliurament(lineToUndo.comandaId, lineToUndo.liniaId);
     setIsUndoing(false);
     if (result.success) {
+      // Torna a pendent: deixa de pujar al final i recupera el seu lloc.
+      const liniaId = lineToUndo.liniaId;
+      setDesades((actuals) => actuals.filter((linia) => linia.liniaId !== liniaId));
       setLineToUndo(null);
     } else {
       setUndoError(result.generalError);
@@ -70,7 +99,21 @@ export default function PackagingPage() {
     unitatsLliurades: number,
     kgLliurats: string,
   ) {
-    return saveLliurament(comandaId, liniaId, { unitatsLliurades, kgLliurats });
+    const linia = files.find((fila) => fila.liniaId === liniaId);
+    const result = await saveLliurament(comandaId, liniaId, { unitatsLliurades, kgLliurats });
+    if (result.success && result.resposta && linia) {
+      const { resposta } = result;
+      setDesades((actuals) => [
+        ...actuals.filter((fila) => fila.liniaId !== liniaId),
+        {
+          ...linia,
+          unitatsLliurades: resposta.unitatsLliurades,
+          kgLliurats: resposta.kgLliurats,
+          confirmatA: resposta.confirmatA,
+        },
+      ]);
+    }
+    return result;
   }
 
   // Tasca 51 (Ari, 17/11/2026): com «Marcar totes com a fetes» d'Obrador,
@@ -96,6 +139,7 @@ export default function PackagingPage() {
         filtresAccio,
       );
       setIsConfirmingMarkAll(false);
+      setDesades([]);
       setMarkAllNotice(
         resposta.congeladesOmeses > 0
           ? `${resposta.marcades} línies marcades com a enviades. ${resposta.congeladesOmeses} no s'han pogut marcar perquè la comanda està congelada.`
@@ -165,12 +209,13 @@ export default function PackagingPage() {
       {!isLoading && !error && (
         <>
           <div className="flex flex-col gap-3 md:hidden">
-            {data.map((line) => (
+            {files.map((line) => (
               <PackagingCard
                 key={line.liniaId}
                 line={line}
                 onSave={handleSave}
                 onRequestUndo={handleRequestUndo}
+                destacada={line.liniaId === idDestacada}
               />
             ))}
           </div>
@@ -221,12 +266,13 @@ export default function PackagingPage() {
                 </tr>
               </thead>
               <tbody>
-                {data.map((line) => (
+                {files.map((line) => (
                   <PackagingRow
                     key={line.liniaId}
                     line={line}
                     onSave={handleSave}
                     onRequestUndo={handleRequestUndo}
+                    destacada={line.liniaId === idDestacada}
                   />
                 ))}
               </tbody>

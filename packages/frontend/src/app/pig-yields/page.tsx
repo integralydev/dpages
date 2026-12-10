@@ -2,6 +2,7 @@
 
 import { Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { AsyncCombobox, type ComboboxOption } from '@/components/ui/AsyncCombobox';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DataCard, DataCardActions, DataCardField, DataCardGrid } from '@/components/ui/DataCard';
 import { EditableCell } from '@/components/ui/EditableCell';
@@ -10,6 +11,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
 import { SimpleDropdown } from '@/components/ui/SimpleDropdown';
+import { useCatalog } from '@/hooks/useCatalog';
 import { useCategories } from '@/hooks/useCategories';
 import { useEditableRow } from '@/hooks/useEditableRow';
 import { usePigYields, type PigYieldPatch } from '@/hooks/usePigYields';
@@ -20,6 +22,11 @@ import { calculatePigYieldTotal } from '@/lib/pigYieldCalculations';
 import { PigYieldFormModal } from './PigYieldFormModal';
 
 const ALL_CATEGORIES = 'Totes';
+
+// Punt 69: el Panell de Producció multiplica els paquets demanats per
+// aquest valor (GALTES i PEUS, 2) per comparar unitats amb el rendiment.
+const TITOL_UNITATS_PER_PAQUET =
+  'Peces per paquet demanat. El Panell de Producció hi multiplica els paquets per mostrar-los en unitats.';
 
 function formatUnits(value: number) {
   return formatNombre(value, 2);
@@ -42,7 +49,11 @@ function PigYieldRow({
   const [isSaving, setIsSaving] = useState(false);
 
   const { draft, setField, save, isDirty } = useEditableRow(
-    { unitsPerPig: Number(item.unitatsPerPorc), kgPerUnit: Number(item.kgPerUnitat) },
+    {
+      unitsPerPig: Number(item.unitatsPerPorc),
+      kgPerUnit: Number(item.kgPerUnitat),
+      unitsPerPack: Number(item.unitatsPerPaquet),
+    },
     async (values) => {
       setIsSaving(true);
       setRowError(null);
@@ -50,6 +61,7 @@ function PigYieldRow({
         await onSave(item.id, {
           unitatsPerPorc: parseDecimalInput(values.unitsPerPig, 2),
           kgPerUnitat: parseDecimalInput(values.kgPerUnit, 3),
+          unitatsPerPaquet: parseDecimalInput(values.unitsPerPack, 2),
         });
       } catch (caught) {
         setRowError(caught instanceof ApiError ? caught.message : "No s'ha pogut desar la línia.");
@@ -77,6 +89,13 @@ function PigYieldRow({
           value={draft.kgPerUnit}
           formatValue={formatKg}
           onChange={(value) => setField('kgPerUnit', value ?? 0)}
+        />
+      </td>
+      <td className="px-2 py-3 text-right">
+        <EditableCell
+          value={draft.unitsPerPack}
+          formatValue={formatUnits}
+          onChange={(value) => setField('unitsPerPack', value ?? 0)}
         />
       </td>
       <td className="px-2 py-3 text-right">
@@ -119,7 +138,11 @@ function PigYieldCard({
   const [isSaving, setIsSaving] = useState(false);
 
   const { draft, setField, save, isDirty } = useEditableRow(
-    { unitsPerPig: Number(item.unitatsPerPorc), kgPerUnit: Number(item.kgPerUnitat) },
+    {
+      unitsPerPig: Number(item.unitatsPerPorc),
+      kgPerUnit: Number(item.kgPerUnitat),
+      unitsPerPack: Number(item.unitatsPerPaquet),
+    },
     async (values) => {
       setIsSaving(true);
       setCardError(null);
@@ -127,6 +150,7 @@ function PigYieldCard({
         await onSave(item.id, {
           unitatsPerPorc: parseDecimalInput(values.unitsPerPig, 2),
           kgPerUnitat: parseDecimalInput(values.kgPerUnit, 3),
+          unitatsPerPaquet: parseDecimalInput(values.unitsPerPack, 2),
         });
       } catch (caught) {
         setCardError(caught instanceof ApiError ? caught.message : "No s'ha pogut desar la línia.");
@@ -156,6 +180,16 @@ function PigYieldCard({
             value={draft.kgPerUnit}
             formatValue={formatKg}
             onChange={(value) => setField('kgPerUnit', value ?? 0)}
+          />
+        </div>
+        <div>
+          <p className="mb-1 text-xs text-gray-500" title={TITOL_UNITATS_PER_PAQUET}>
+            Unitats per paquet
+          </p>
+          <EditableCell
+            value={draft.unitsPerPack}
+            formatValue={formatUnits}
+            onChange={(value) => setField('unitsPerPack', value ?? 0)}
           />
         </div>
       </div>
@@ -193,6 +227,33 @@ function PigYieldCard({
 
 export default function PigYieldsPage() {
   const [categoryFilter, setCategoryFilter] = useState(ALL_CATEGORIES);
+  // Filtre d'agrupació de producció (petició del client, 09/12/2026). El
+  // backend ja l'accepta (`?agrupacioProduccio=`, coincidència exacta); les
+  // opcions són les agrupacions del catàleg, mateix criteri que Obrador.
+  const [selectedAgrupacio, setSelectedAgrupacio] = useState<ComboboxOption | null>(null);
+  const { data: catalog } = useCatalog();
+  const loadAgrupacioOptions = useMemo(() => {
+    const agrupacions = Array.from(
+      new Set(
+        catalog
+          .map((product) => product.agrupacioProduccio)
+          .filter((value): value is string => !!value),
+      ),
+    ).sort((a, b) => a.localeCompare(b, 'ca'));
+    return (query: string) =>
+      Promise.resolve(
+        agrupacions
+          .map((nom, index) => ({ id: index + 1, label: nom }))
+          .filter((option) => option.label.toLowerCase().includes(query.trim().toLowerCase())),
+      );
+  }, [catalog]);
+  const pigYieldFilters = useMemo(
+    () => ({
+      ...(categoryFilter !== ALL_CATEGORIES ? { categoria: categoryFilter } : {}),
+      ...(selectedAgrupacio ? { agrupacioProduccio: selectedAgrupacio.label } : {}),
+    }),
+    [categoryFilter, selectedAgrupacio],
+  );
   const {
     data,
     paginacio,
@@ -203,7 +264,7 @@ export default function PigYieldsPage() {
     createPigYield,
     updatePigYield,
     deletePigYield,
-  } = usePigYields(categoryFilter === ALL_CATEGORIES ? {} : { categoria: categoryFilter });
+  } = usePigYields(pigYieldFilters);
   // El filtre `?categoria=` és real i server-side (GET /rendiments-porcs,
   // confirmat amb curl) — les opcions del desplegable NO poden sortir de
   // `data`, perquè un cop filtrat `data` només conté el subconjunt triat i
@@ -257,7 +318,21 @@ export default function PigYieldsPage() {
           value={categoryFilter}
           onChange={setCategoryFilter}
         />
-        <ClearFiltersButton onClick={() => setCategoryFilter(ALL_CATEGORIES)} />
+        <AsyncCombobox
+          label="Agrupació producció"
+          value={selectedAgrupacio?.id ?? null}
+          displayValue={selectedAgrupacio?.label ?? ''}
+          placeholder="Cercar agrupació..."
+          onChange={setSelectedAgrupacio}
+          loadOptions={loadAgrupacioOptions}
+          debounceMs={0}
+        />
+        <ClearFiltersButton
+          onClick={() => {
+            setCategoryFilter(ALL_CATEGORIES);
+            setSelectedAgrupacio(null);
+          }}
+        />
       </FilterBar>
 
       {isLoading && <p className="text-sm text-gray-500">Carregant...</p>}
@@ -289,26 +364,39 @@ export default function PigYieldsPage() {
             ))}
           </div>
 
-          <div className="hidden overflow-x-auto rounded-xl border border-gray-200 bg-white md:block">
+          {/* Capçalera de columnes fixa en fer scroll (petició del client,
+              09/12/2026). Sense overflow-x-auto: amb overflow el contenidor fa
+              de "finestra" del sticky i els títols no es quedarien fixos
+              respecte de la pàgina; la taula és table-fixed w-full, no
+              desborda (mateix criteri que OrderForm). top-14: sota la barra
+              fixa de dalt, que només hi és per sota de lg. La vora inferior
+              va amb ombra: una border-b no es queda enganxada. */}
+          <div className="hidden rounded-xl border border-gray-200 bg-white md:block">
             <table className="w-full table-fixed text-sm">
-              <thead className="border-b border-gray-200">
+              <thead className="sticky top-14 z-10 rounded-t-xl bg-white shadow-[inset_0_-1px_0_theme(colors.gray.200)] lg:top-0">
                 <tr>
-                  <th className="w-[14%] px-2 py-2 text-left font-medium text-gray-500 break-words">
+                  <th className="w-[13%] px-2 py-2 text-left font-medium text-gray-500 break-words">
                     Categoria
                   </th>
-                  <th className="w-[22%] px-2 py-2 text-left font-medium text-gray-500 break-words">
+                  <th className="w-[19%] px-2 py-2 text-left font-medium text-gray-500 break-words">
                     Agrupació Producció
                   </th>
-                  <th className="w-[14%] px-2 py-2 text-right font-medium text-gray-500 break-words">
+                  <th className="w-[12%] px-2 py-2 text-right font-medium text-gray-500 break-words">
                     Unitats per porc
                   </th>
-                  <th className="w-[14%] px-2 py-2 text-right font-medium text-gray-500 break-words">
+                  <th className="w-[12%] px-2 py-2 text-right font-medium text-gray-500 break-words">
                     Kg per unitat
                   </th>
-                  <th className="w-[14%] px-2 py-2 text-right font-medium text-gray-500 break-words">
+                  <th
+                    className="w-[12%] px-2 py-2 text-right font-medium text-gray-500 break-words"
+                    title={TITOL_UNITATS_PER_PAQUET}
+                  >
+                    Unitats per paquet
+                  </th>
+                  <th className="w-[12%] px-2 py-2 text-right font-medium text-gray-500 break-words">
                     Pes Total
                   </th>
-                  <th className="w-[22%] px-2 py-2 text-right font-medium text-gray-500 break-words">
+                  <th className="w-[20%] px-2 py-2 text-right font-medium text-gray-500 break-words">
                     Accions
                   </th>
                 </tr>

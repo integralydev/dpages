@@ -131,6 +131,12 @@ export interface RendimentPorcApi {
   /** NUMERIC como string, mismo criterio que pesKg. */
   unitatsPerPorc: string;
   kgPerUnitat: string;
+  /**
+   * Punt 69: peces que porta cada paquet que es demana (GALTES i PEUS: 2;
+   * per defecte 1). El Panell de Producció multiplica els paquets demanats
+   * per aquest valor per comparar-los, en unitats, amb el rendiment.
+   */
+  unitatsPerPaquet: string;
   /** Calculado = unitatsPerPorc × kgPerUnitat. */
   pesTotal: string;
 }
@@ -147,6 +153,8 @@ export interface RendimentPorcEntradaApi {
   agrupacioProduccio: string;
   unitatsPerPorc: string;
   kgPerUnitat: string;
+  /** Punt 69: opcional; si no ve, 1. */
+  unitatsPerPaquet?: string;
 }
 
 // ── 4.3 · Llistat de tarifes ─────────────────────────────────────────────
@@ -855,7 +863,12 @@ export interface PanellProduccioFilaApi {
   agrupacioRendiment: string;
   categoria: string;
   agrupacioProduccio: string;
-  /** Null cuando la agrupación es KG o MAGRE (no aplica). */
+  /**
+   * Null cuando la agrupación es KG o MAGRE (no aplica). Punt 69: en
+   * UNIDADES, no en paquetes — paquetes pedidos × `unitatsPerPaquet` de
+   * Rendiments Porcs (1 si la agrupación no tiene rendimiento). El nombre
+   * del campo se mantiene por compatibilidad.
+   */
   paqPedido: string | null;
   /** Null cuando la agrupación es PAQ. */
   kgAElaborar: string | null;
