@@ -377,17 +377,23 @@ const COLUMNES_OBRADOR_PANTALLA: ColumnaPdf[] = [
 /**
  * El Panell Obrador desplegat sencer: una fila per producte amb els
  * acumulats i, a sota, totes les seves línies que compleixen els filtres.
+ * Punt 59 (09/12/2026): amb `comAPantalla`, és la llista tal com es veu:
+ * només porten línies a sota els productes desplegats a pantalla
+ * (`liniesPerProducte` només té els desplegats); la resta, només la fila
+ * d'acumulats.
  */
 export function descarregarPdfObradorPantalla({
   grups,
   liniesPerProducte,
   totals,
   filtres,
+  comAPantalla = false,
 }: {
   grups: FilaPanellObradorAcumulatApi[];
   liniesPerProducte: Map<number, FilaPanellObradorApi[]>;
   totals: { linies: number; totalKg: string; totalUnitats: string };
   filtres: string[];
+  comAPantalla?: boolean;
 }): Promise<void> {
   const files: string[][] = [];
   const destacades = new Set<number>();
@@ -421,8 +427,8 @@ export function descarregarPdfObradorPantalla({
     }
   }
   return descarregarPdfLlistat({
-    titol: "Panell d'Obrador (desglossat)",
-    nomFitxer: 'panell-obrador-desglossat',
+    titol: comAPantalla ? "Panell d'Obrador" : "Panell d'Obrador (desglossat)",
+    nomFitxer: comAPantalla ? 'panell-obrador' : 'panell-obrador-desglossat',
     columnes: COLUMNES_OBRADOR_PANTALLA,
     resum: resumObrador(grups, totals),
     filtres,

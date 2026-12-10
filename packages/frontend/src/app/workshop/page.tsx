@@ -590,29 +590,52 @@ export default function WorkshopPage() {
   // (sempre tot desplegat, encara que a pantalla estigui plegat), amb els
   // mateixos filtres. Tasca 49: la versió agrupada només porta la fila
   // d'acumulats de cada producte, sense les línies de comanda.
-  async function handlePrintScreen(desglossat: boolean) {
+  // Punt 59 (09/12/2026): «pantalla» imprimeix la llista tal com es veu:
+  // els productes desplegats amb les seves línies i els plegats només amb
+  // la fila d'acumulats.
+  async function handlePrintScreen(mode: 'desglossat' | 'agrupat' | 'pantalla') {
     if (!totals) return;
     setIsPrinting(true);
     setPrintError(null);
     try {
-      if (!desglossat) {
+      if (mode === 'agrupat') {
         await descarregarPdfObradorAgrupat({ grups, totals, filtres: etiquetesFiltres(true) });
         return;
       }
-      const linies = await obtenirTotesLesPagines((pagina) =>
-        api.get<PanellObradorApi>('/panells/obrador', { ...filters, mida: 200, pagina }),
-      );
       const liniesPerProducte = new Map<number, FilaPanellObradorApi[]>();
-      for (const linia of linies) {
-        const delProducte = liniesPerProducte.get(linia.producte.id) ?? [];
-        delProducte.push(linia);
-        liniesPerProducte.set(linia.producte.id, delProducte);
+      if (mode === 'pantalla') {
+        const desplegats = grups.filter((grup) => obertes.has(grup.producte.id));
+        const linies = await Promise.all(
+          desplegats.map((grup) =>
+            obtenirTotesLesPagines((pagina) =>
+              api.get<PanellObradorApi>('/panells/obrador', {
+                ...filters,
+                producteId: grup.producte.id,
+                mida: 200,
+                pagina,
+              }),
+            ),
+          ),
+        );
+        desplegats.forEach((grup, index) => {
+          liniesPerProducte.set(grup.producte.id, linies[index] ?? []);
+        });
+      } else {
+        const linies = await obtenirTotesLesPagines((pagina) =>
+          api.get<PanellObradorApi>('/panells/obrador', { ...filters, mida: 200, pagina }),
+        );
+        for (const linia of linies) {
+          const delProducte = liniesPerProducte.get(linia.producte.id) ?? [];
+          delProducte.push(linia);
+          liniesPerProducte.set(linia.producte.id, delProducte);
+        }
       }
       await descarregarPdfObradorPantalla({
         grups,
         liniesPerProducte,
         totals,
         filtres: etiquetesFiltres(true),
+        comAPantalla: mode === 'pantalla',
       });
     } catch (caught) {
       setPrintError(
@@ -733,7 +756,16 @@ export default function WorkshopPage() {
               </button>
               <button
                 type="button"
-                onClick={() => handlePrintScreen(true)}
+                onClick={() => handlePrintScreen('pantalla')}
+                disabled={isLoading || isPrinting || grups.length === 0}
+                className="flex items-center justify-center gap-2 rounded-full border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Printer className="h-4 w-4" />
+                Imprimir el que es veu
+              </button>
+              <button
+                type="button"
+                onClick={() => handlePrintScreen('desglossat')}
                 disabled={isLoading || isPrinting || grups.length === 0}
                 className="flex items-center justify-center gap-2 rounded-full border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
               >
@@ -742,7 +774,7 @@ export default function WorkshopPage() {
               </button>
               <button
                 type="button"
-                onClick={() => handlePrintScreen(false)}
+                onClick={() => handlePrintScreen('agrupat')}
                 disabled={isLoading || isPrinting || grups.length === 0}
                 className="flex items-center justify-center gap-2 rounded-full border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
               >
