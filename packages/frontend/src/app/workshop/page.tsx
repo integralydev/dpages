@@ -2,7 +2,7 @@
 
 import { Fragment, useMemo, useState } from 'react';
 import { CheckCheck, ChevronRight, Printer } from 'lucide-react';
-import { AsyncCombobox, type ComboboxOption } from '@/components/ui/AsyncCombobox';
+import { type ComboboxOption } from '@/components/ui/AsyncCombobox';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ClearFiltersButton, FilterBar } from '@/components/ui/FilterBar';
 import { MultiCombobox } from '@/components/ui/MultiCombobox';
@@ -415,7 +415,8 @@ export default function WorkshopPage() {
       ),
     [agrupacions],
   );
-  const [selectedClient, setSelectedClient] = useState<ComboboxOption | null>(null);
+  // Punt 64 (Ari, 09/12/2026): un o més clients alhora (el backend en fa un OR).
+  const [selectedClients, setSelectedClients] = useState<ComboboxOption[]>([]);
   const [observacionsFilter, setObservacionsFilter] = useState(ALL_FEM);
   const [treballFilter, setTreballFilter] = useState(ALL_FEM);
   const [envasatFilter, setEnvasatFilter] = useState(ALL);
@@ -450,7 +451,7 @@ export default function WorkshopPage() {
       ...(selectedAgrupacions.length > 0
         ? { agrupacioProduccio: selectedAgrupacions.map((item) => item.label) }
         : {}),
-      ...(selectedClient !== null ? { clientId: selectedClient.id } : {}),
+      ...(selectedClients.length > 0 ? { clientId: selectedClients.map((item) => item.id) } : {}),
       ...(observacionsFilter !== ALL_FEM
         ? {
             observacions:
@@ -475,7 +476,7 @@ export default function WorkshopPage() {
     }),
     [
       selectedAgrupacions,
-      selectedClient,
+      selectedClients,
       observacionsFilter,
       treballFilter,
       selectedCategories,
@@ -569,7 +570,8 @@ export default function WorkshopPage() {
       selectedProducts.length > 0 &&
         `Productes: ${selectedProducts.map((item) => item.label).join(', ')}`,
       productSearches.length > 0 && `Cerca producte: ${productSearches.join(', ')}`,
-      selectedClient && `Client: ${selectedClient.label}`,
+      selectedClients.length > 0 &&
+        `${selectedClients.length > 1 ? 'Clients' : 'Client'}: ${selectedClients.map((item) => item.label).join(', ')}`,
       observacionsFilter !== ALL_FEM && observacionsFilter,
       envasatFilter !== ALL && `Envasat: ${envasatFilter}`,
       formatFilter !== ALL && `Format: ${formatFilter}`,
@@ -708,7 +710,7 @@ export default function WorkshopPage() {
 
   function clearFilters() {
     setSelectedAgrupacions([]);
-    setSelectedClient(null);
+    setSelectedClients([]);
     setObservacionsFilter(ALL_FEM);
     setTreballFilter(ALL_FEM);
     setSelectedProducts([]);
@@ -887,12 +889,12 @@ export default function WorkshopPage() {
             debounceMs={0}
             loadOptions={loadProductOptions}
           />
-          <AsyncCombobox
-            label="Client"
-            value={selectedClient?.id ?? null}
-            displayValue={selectedClient?.label ?? ''}
+          <MultiCombobox
+            label="Clients"
+            selected={selectedClients}
+            onChange={setSelectedClients}
             placeholder="Cercar client..."
-            onChange={setSelectedClient}
+            addMorePlaceholder="Afegir un altre client..."
             loadOptions={loadClientOptions}
           />
           <ClearFiltersButton onClick={clearFilters} />

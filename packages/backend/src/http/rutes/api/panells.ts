@@ -195,14 +195,16 @@ export async function construirFiltresObrador(
     condicions.push(`p.envasat = $${valors.length + 1}`);
     valors.push(query.envasat.trim());
   }
-  // Tasca 25 (01/10/2026): client de la comanda.
-  const clientUuid = await resolverFiltreEntitat(reply, query.clientId, 'clientId', (id) =>
+  // Tasca 25 (01/10/2026): client de la comanda. Punt 64 (Ari, 09/12/2026):
+  // `?clientId=` repetible = línies de qualsevol d'aquests clients (mateix
+  // mecanisme que categoriaId); un sol valor funciona igual que abans.
+  const clientUuids = await resolverFiltreEntitats(reply, query.clientId, 'clientId', (id) =>
     resolverClientUuid(pool, id),
   );
-  if (clientUuid === null) return null;
-  if (clientUuid !== undefined) {
-    condicions.push(`c.client_id = $${valors.length + 1}`);
-    valors.push(clientUuid);
+  if (clientUuids === null) return null;
+  if (clientUuids !== undefined) {
+    condicions.push(`c.client_id = ANY($${valors.length + 1}::uuid[])`);
+    valors.push(clientUuids);
   }
   // Tasca 28: una o més agrupacions de producció (OR), repetible igual que
   // ?producte=. Coincidència exacta.
