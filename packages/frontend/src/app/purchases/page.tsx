@@ -198,7 +198,11 @@ function ClientLinies({
 }
 
 export default function PurchasesPage() {
-  const { filters, etiquetes, state: filterState } = usePackagingFilters();
+  const {
+    filters,
+    etiquetes,
+    state: filterState,
+  } = usePackagingFilters({ ambDataProduccio: true });
   const {
     data: grups,
     totals,

@@ -1619,6 +1619,27 @@ describe('API negoci — /panells (Postgres real, esquema aislado)', () => {
     expect(nomesBar.dades).toHaveLength(1);
     expect(nomesBar.totals.linies).toBe(3);
 
+    // Punt 65: data de producció de la línia (rang, el "fins" inclou el dia
+    // sencer). La línia d'Alberg passa al 05/08 amb hora; les de Bar, al 01/08.
+    await entorn.poolTest.query(
+      `UPDATE comanda_linia SET data_produccio = '2026-08-05T10:30:00Z'
+       WHERE comanda_id IN (SELECT id FROM comanda
+                            WHERE client_id = (SELECT id FROM client WHERE id_seq = $1))`,
+      [alberg],
+    );
+    const del5 = await compres('&dataProduccioDes=2026-08-05&dataProduccioFins=2026-08-05');
+    expect(del5.dades.map((fila) => fila.client?.id)).toEqual([alberg]);
+    const finsAl1 = await compres('&dataProduccioFins=2026-08-01');
+    expect(finsAl1.dades.map((fila) => fila.client?.id)).toEqual([bar]);
+    expect(finsAl1.totals.linies).toBe(3);
+    const desDel2 = cuerpoJson<PanellEmpaquetatApi>(
+      await fastify.inject({
+        method: 'GET',
+        url: '/api/v1/panells/empaquetat?cercaProducte=T41P&dataProduccioDes=2026-08-02',
+      }),
+    );
+    expect(desDel2.dades).toHaveLength(1);
+
     // El detall d'un client surt de /panells/empaquetat amb clientId.
     const detall = cuerpoJson<PanellEmpaquetatApi>(
       await fastify.inject({

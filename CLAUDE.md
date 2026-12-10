@@ -163,6 +163,10 @@ están documentadas ahí mismo y en el agente `woocommerce-integration`.
   `0025` se lo dio a todos los roles que ya tenían `panell-empaquetat`.
   Desde el 25/11/2026 imprime, como Obrador, la lista desglosada (cada
   cliente y sus líneas) y la agrupada (sólo los totales por cliente).
+  Puntos 65 y 66 (09/12/2026): sólo Compres (no Empaquetat) filtra además
+  por fecha de producción de la línea (rango); los PDF no llevan el código
+  del cliente y cada línea lleva el número de la web (el interno si el
+  pedido no es web).
 
 ## Decisiones de integración ya tomadas
 

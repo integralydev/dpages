@@ -58,8 +58,13 @@ async function loadClientOptions(query: string): Promise<ComboboxOption[]> {
 /**
  * Estat dels filtres + l'objecte `filters` llest per al backend. La barra
  * es pinta amb `<PackagingFilterBar state={...} />`.
+ *
+ * `ambDataProduccio` (punt 65, 09/12/2026): el filtre de data de producció
+ * només el vol el Panell de Compres; Empaquetat no el mostra.
  */
-export function usePackagingFilters() {
+export function usePackagingFilters({
+  ambDataProduccio = false,
+}: { ambDataProduccio?: boolean } = {}) {
   const { data: carriers } = useCarriers();
   const { data: catalog } = useCatalog();
   const { data: categories } = useCategories();
@@ -67,6 +72,8 @@ export function usePackagingFilters() {
   // Tasca 52 (Ari, 20/10/2026): data d'expedició com a rang des de / fins a.
   const [shippingDateFrom, setShippingDateFrom] = useState('');
   const [shippingDateTo, setShippingDateTo] = useState('');
+  const [productionDateFrom, setProductionDateFrom] = useState('');
+  const [productionDateTo, setProductionDateTo] = useState('');
   // Un o més transportistes (tasca 22, 01/10/2026), mateix patró que Productes.
   const [selectedCarriers, setSelectedCarriers] = useState<ComboboxOption[]>([]);
   // Client ja no ve d'un <select> amb els clients de useClientTariffs()
@@ -142,6 +149,8 @@ export function usePackagingFilters() {
     () => ({
       ...(shippingDateFrom ? { dataExpedicioDes: shippingDateFrom } : {}),
       ...(shippingDateTo ? { dataExpedicioFins: shippingDateTo } : {}),
+      ...(ambDataProduccio && productionDateFrom ? { dataProduccioDes: productionDateFrom } : {}),
+      ...(ambDataProduccio && productionDateTo ? { dataProduccioFins: productionDateTo } : {}),
       ...(selectedCarriers.length > 0
         ? { transportistaId: selectedCarriers.map((item) => item.id) }
         : {}),
@@ -163,6 +172,9 @@ export function usePackagingFilters() {
     [
       shippingDateFrom,
       shippingDateTo,
+      ambDataProduccio,
+      productionDateFrom,
+      productionDateTo,
       selectedCarriers,
       selectedClient,
       deliveryDateFilter,
@@ -189,6 +201,9 @@ export function usePackagingFilters() {
     return [
       (shippingDateFrom || shippingDateTo) &&
         `Data d'expedició: ${rang(shippingDateFrom, shippingDateTo)}`,
+      ambDataProduccio &&
+        (productionDateFrom || productionDateTo) &&
+        `Data producció: ${rang(productionDateFrom, productionDateTo)}`,
       selectedCarriers.length > 0 &&
         `Transportista: ${selectedCarriers.map((item) => item.label).join(', ')}`,
       selectedClient && `Client: ${selectedClient.label}`,
@@ -206,6 +221,9 @@ export function usePackagingFilters() {
   }, [
     shippingDateFrom,
     shippingDateTo,
+    ambDataProduccio,
+    productionDateFrom,
+    productionDateTo,
     selectedCarriers,
     selectedClient,
     deliveryDateFilter,
@@ -222,6 +240,8 @@ export function usePackagingFilters() {
   function clearFilters() {
     setShippingDateFrom('');
     setShippingDateTo('');
+    setProductionDateFrom('');
+    setProductionDateTo('');
     setSelectedCarriers([]);
     setSelectedClient(null);
     setDeliveryDateFilter('');
@@ -245,6 +265,11 @@ export function usePackagingFilters() {
       setShippingDateFrom,
       shippingDateTo,
       setShippingDateTo,
+      ambDataProduccio,
+      productionDateFrom,
+      setProductionDateFrom,
+      productionDateTo,
+      setProductionDateTo,
       selectedCarriers,
       setSelectedCarriers,
       selectedClient,
@@ -326,6 +351,15 @@ export function PackagingFilterBar({ state }: { state: PackagingFiltersState }) 
           onFromChange={state.setShippingDateFrom}
           onToChange={state.setShippingDateTo}
         />
+        {state.ambDataProduccio && (
+          <DateRangeInput
+            label="Data producció"
+            from={state.productionDateFrom}
+            to={state.productionDateTo}
+            onFromChange={state.setProductionDateFrom}
+            onToChange={state.setProductionDateTo}
+          />
+        )}
         <DateInput
           label="Data de lliurament"
           value={state.deliveryDateFilter}

@@ -1288,6 +1288,17 @@ paths:
             Capa 37. Rango sobre dataLliurament. Capa 36: incluye el día
             completo.
           schema: { type: string, format: date }
+        - name: dataProduccioDes
+          in: query
+          description: >-
+            Punt 65 (09/12/2026). Rango sobre la fecha de producción de la
+            LÍNEA, como Obrador. Sólo lo usa el Panell de Compres (la pantalla
+            de Empaquetat no lo muestra).
+          schema: { type: string, format: date }
+        - name: dataProduccioFins
+          in: query
+          description: Punt 65. Ver dataProduccioDes; incluye el día completo.
+          schema: { type: string, format: date }
         - name: transportistaId
           in: query
           description: >-
