@@ -637,6 +637,14 @@ Filtros: `?cerca=nom&tarifaId=2&actiu=true&tipus=fix`
 un campo editable (ver nota de arriba) — mandarlo no produce error, sólo se
 ignora.
 
+**`DELETE /clients/:id`** — punt 62 (09/12/2026): borrado de verdad (`204`),
+pero **sólo si el cliente no tiene ningún pedido** (tampoco cancelado: es
+histórico). Si tiene, `409 CONFLICTE` diciendo cuántos; primero hay que
+eliminar los pedidos (y los de WooCommerce no se eliminan, sólo se cancelan,
+así que un cliente con pedidos web no se puede eliminar). La FK
+`comanda.client_id` lo impide igual si hay una carrera. Si era un cliente
+web sin pedidos y vuelve a comprar, el sync lo crea otra vez (ADR-027).
+
 **`POST /clients`** — alta manual. Es el camino de los pedidos por teléfono y
 WhatsApp, que no traen ningún cliente de WooCommerce que resolver.
 
