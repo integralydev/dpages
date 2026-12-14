@@ -14,6 +14,7 @@ import { extractComandaErrorMessage, type OrderLineChanges, useOrders } from '@/
 import { useOrigensComanda } from '@/hooks/useOrigensComanda';
 import { useRates } from '@/hooks/useRates';
 import { api, ApiError, type ComandaDetallApi, type ComandaDuplicadaApi } from '@/lib/api';
+import { datesCapcaleraEnFases } from '@/lib/datesEnFases';
 import { duplicarComandes } from '@/lib/duplicarComandes';
 import { eliminarComanda, potEliminarComanda } from '@/lib/eliminarComanda';
 import { descarregarPdfComandes } from '@/lib/ordersPdf';
@@ -123,33 +124,42 @@ export default function OrderDetailPage() {
     setLineWarning(null);
     setIsSaving(true);
 
+    // El backend valida cada crida contra el que JA hi ha guardat (la
+    // capçalera contra les línies guardades i cada línia contra la
+    // capçalera guardada). Per poder moure capçalera i línies alhora (per
+    // exemple, passar una comanda a la setmana vinent) es desa en tres
+    // fases: capçalera amb les dates més amples entre les velles i les
+    // noves, línies, i capçalera amb les dates definitives. Ver
+    // `datesCapcaleraEnFases`.
+    const { fase1, calFase3 } = datesCapcaleraEnFases(
+      {
+        dataProduccio: order.dataProduccio,
+        dataExpedicio: order.dataExpedicio,
+        dataLliurament: order.dataLliurament,
+      },
+      {
+        dataProduccio: values.dataProduccio,
+        dataExpedicio: values.dataExpedicio,
+        dataLliurament: values.dataLliurament,
+      },
+    );
+
     let headerFailed = false;
-    async function desarCapcalera() {
-      if (!order) return;
-      try {
-        await editOrder(order.id, values);
-      } catch (caught) {
-        headerFailed = true;
-        setSaveError(
-          ambAvisSiCal(
-            extractComandaErrorMessage(caught, "No s'ha pogut desar la comanda."),
-            hasDeletedLineThisSession,
-          ),
-        );
-      }
+    function errorCapcalera(caught: unknown) {
+      headerFailed = true;
+      setSaveError(
+        ambAvisSiCal(
+          extractComandaErrorMessage(caught, "No s'ha pogut desar la comanda."),
+          hasDeletedLineThisSession,
+        ),
+      );
     }
 
-    // Tasca 15: el backend valida la capçalera contra les línies TAL COM
-    // ESTAN guardades (regla 4: cap línia anterior a la data de producció
-    // de capçalera). Si la data de producció de capçalera s'avança, les
-    // línies que la seguien s'han d'avançar ABANS (si no, la capçalera
-    // xocaria amb les dates velles); si s'endarrereix, la capçalera va
-    // primer (si no, les línies noves xocarien amb la capçalera vella).
-    const capcaleraDespres =
-      values.dataProduccio !== null &&
-      order.dataProduccio !== null &&
-      values.dataProduccio.slice(0, 10) > order.dataProduccio.slice(0, 10);
-    if (!capcaleraDespres) await desarCapcalera();
+    try {
+      await editOrder(order.id, { ...values, ...fase1 });
+    } catch (caught) {
+      errorCapcalera(caught);
+    }
 
     // Una llamada por línia nova/editada (el backend no ofereix un
     // endpoint batch). Cap error interromp les altres: es guarden totes
@@ -197,7 +207,17 @@ export default function OrderDetailPage() {
         );
       }
     }
-    if (capcaleraDespres) await desarCapcalera();
+    if (calFase3 && !headerFailed) {
+      try {
+        await api.patch<ComandaDetallApi>(`/comandes/${order.id}`, {
+          dataProduccio: values.dataProduccio,
+          dataExpedicio: values.dataExpedicio,
+          dataLliurament: values.dataLliurament,
+        });
+      } catch (caught) {
+        errorCapcalera(caught);
+      }
+    }
     if (lineErrors.length > 0) {
       setLineWarning(ambAvisSiCal(lineErrors.join(' '), hasDeletedLineThisSession));
     }
