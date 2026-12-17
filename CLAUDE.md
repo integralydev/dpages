@@ -167,6 +167,11 @@ están documentadas ahí mismo y en el agente `woocommerce-integration`.
   por fecha de producción de la línea (rango); los PDF no llevan el código
   del cliente y cada línea lleva el número de la web (el interno si el
   pedido no es web).
+- Panell Producció, magro (punt 67, confirmado por el cliente el
+  17/12/2026): «Total Kg Magre» sale de Rendiments Porcs — suma de los
+  rendimientos de tipo `MAGRE` (pernil, espatlla, retalls 1ra y 2na),
+  unidades × kg × cerdos, con una casilla por pieza. Sustituye las tasas
+  fijas de 25 kg por cerdo que el cliente había confirmado antes.
 - Panell Producció, filas PAQ (punt 69, 09/12/2026): «Unitats Comanda» va en
   unidades = paquetes pedidos × `rendiments_porcs.unitats_per_paquet`
   (GALTES y PEUS, 2; el resto, 1), editable en Rendiments Porcs — el «×2» no

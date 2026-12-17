@@ -2515,20 +2515,18 @@ components:
             totalKgAElaborar: { type: string }
             totalKgMagro: { type: string }
             diferencia: { type: string }
-            kgJamon:
-              type: string
+            rendimentMagre:
+              type: array
               description: >-
-                Capa 24. Rendimiento fijo por cerdo confirmado por
-                Francesc (12 kg/cerdo) — constante de negocio, NO
-                calculada desde Rendiments Porcs: constante × nombrePorcs.
-                Nunca null (nombrePorcs ya es obligatorio en este
-                endpoint).
-            kgRecortes:
-              type: string
-              description: Igual que kgJamon — 6 kg/cerdo (Francesc).
-            kgPaletillas:
-              type: string
-              description: Igual que kgJamon — 7 kg/cerdo (Francesc).
+                Punt 67. Magro que dan los cerdos, por agrupación de
+                producción, desde los rendimientos MAGRE de Rendiments Porcs
+                (unitatsPerPorc × kgPerUnitat × nombrePorcs). totalKgMagro es
+                la suma. Sustituye a kgJamon/kgRecortes/kgPaletillas.
+              items:
+                type: object
+                properties:
+                  agrupacioProduccio: { type: string }
+                  kg: { type: string }
             canals:
               type: object
               description: >-

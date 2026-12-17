@@ -884,22 +884,13 @@ export interface PanellProduccioApi {
     totalKgMagro: string;
     diferencia: string;
     /**
-     * Rendimiento fijo por cerdo (jamón/recortes/paletillas): no calculado
-     * desde `rendiments_porcs`, son constantes de negocio
-     * (`KG_JAMON_PER_CERDO` × `nombrePorcs`, y así para los otros dos).
-     * `nombrePorcs` es obligatorio en este endpoint (ver
-     * `GET /panells/produccio`), así que estos tres campos siempre traen
-     * un valor — nunca `null`. `totalKgMagro` = suma de estos 3.
-     *
-     * ADVERTENCIA — esto se conectó una vez a `rendiments_porcs` por error
-     * (se asumió sin confirmar que el desajuste contra `totalKgMagro` era
-     * un bug). El cliente aclaró que es una decisión de negocio fija e
-     * intencional, sin relación con esa tabla — NO reconectar bajo ningún
-     * concepto.
+     * Punt 67: magro que dan los cerdos, una entrada por agrupación de
+     * producción con rendimiento de tipo MAGRE en Rendiments Porcs
+     * (`unitatsPerPorc × kgPerUnitat × nombrePorcs`), por orden alfabético.
+     * `totalKgMagro` es la suma. No depende de las fechas ni de los demás
+     * filtros; vacío si no hay ningún rendimiento de magro.
      */
-    kgJamon: string;
-    kgRecortes: string;
-    kgPaletillas: string;
+    rendimentMagre: { agrupacioProduccio: string; kg: string }[];
     /**
      * Sumatorio de líneas de la categoria CANALS, totalmente independiente
      * del resto de esta tabla y de sus totales:

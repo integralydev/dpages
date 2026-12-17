@@ -29,6 +29,11 @@ function formatBackendDecimal(value: string | null): string {
   return value !== null ? agruparMilers(value.replace('.', ',')) : '—';
 }
 
+/** "RETALLS 1RA" → "Retalls 1ra", per als títols de les caselles de magre. */
+function nomPeca(agrupacioProduccio: string): string {
+  return agrupacioProduccio.charAt(0).toUpperCase() + agrupacioProduccio.slice(1).toLowerCase();
+}
+
 function isNegative(value: string | null): boolean {
   return value !== null && Number(value) < 0;
 }
@@ -257,33 +262,31 @@ export default function ProductionPage() {
               sencer quan no hi ha lloc — mai desborda, i en el cas normal
               (valors curts) es manté igual de compacte que abans. */}
           <div className="mt-4 flex flex-wrap gap-x-6 gap-y-3">
-            <div>
-              <p className="text-xs font-medium text-gray-500">KG Rendiment Pernil</p>
-              <p className="mt-1 text-lg font-bold whitespace-nowrap text-gray-900">
-                {formatDecimal(totals?.kgJamon ?? null, 3)}
+            {/* Punt 67: una casella per cada rendiment de magre de Rendiments
+                Porcs (pernil, espatlla, retalls 1ra i 2na…). */}
+            {totals?.rendimentMagre?.map(({ agrupacioProduccio, kg }) => (
+              <div key={agrupacioProduccio}>
+                <p className="text-xs font-medium text-gray-500">
+                  KG {nomPeca(agrupacioProduccio)}
+                </p>
+                <p className="mt-1 text-lg font-bold whitespace-nowrap text-gray-900">
+                  {formatDecimal(kg, 3)}
+                </p>
+              </div>
+            ))}
+            {totals?.rendimentMagre?.length === 0 && (
+              <p className="text-xs text-gray-500">
+                No hi ha cap rendiment de magre a Rendiments Porcs.
               </p>
-            </div>
-            <div>
-              <p className="text-xs font-medium text-gray-500">KG Retalls</p>
-              <p className="mt-1 text-lg font-bold whitespace-nowrap text-gray-900">
-                {formatDecimal(totals?.kgRecortes ?? null, 3)}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs font-medium text-gray-500">KG Espatlles</p>
-              <p className="mt-1 text-lg font-bold whitespace-nowrap text-gray-900">
-                {formatDecimal(totals?.kgPaletillas ?? null, 3)}
-              </p>
-            </div>
+            )}
           </div>
         </div>
 
         <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
-          {/* Issue #20 — aquests 3 totals només tenen sentit quan el
-              dataset pot incloure files MAGRE (és l'única
-              agrupació que alimenta totalKgMagro): filtrant per KG o PAQ es
-              queden en 0 sempre, no perquè no hi hagi magre, sinó perquè el
-              propi filtre ja les va excloure — mostrar-ho seria enganyós. */}
+          {/* Issue #20 — aquests 3 totals només tenen sentit quan la taula
+              pot incloure files MAGRE: filtrant per KG o PAQ, "Total Kg a
+              elaborar" queda en 0 (el magre disponible no depèn del
+              filtre) i la diferència seria enganyosa. */}
           {showTopCards && (
             <div className="p-6">
               {/* `flex flex-wrap` — ver comentari extens més amunt (mateix

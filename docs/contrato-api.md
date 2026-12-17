@@ -1963,11 +1963,14 @@ Filtros: `?nombrePorcs=5&agrupacioRendiment=KG&producte=Llom fresc de porc&dataD
 {
   "totals": {
     "totalKgAElaborar": "0.000",
-    "totalKgMagro": "0.000",
-    "diferencia": "0.000",
-    "kgJamon": "60.000",
-    "kgRecortes": "30.000",
-    "kgPaletillas": "35.000",
+    "totalKgMagro": "150.000",
+    "diferencia": "150.000",
+    "rendimentMagre": [
+      { "agrupacioProduccio": "ESPATLLA", "kg": "35.000" },
+      { "agrupacioProduccio": "PERNIL", "kg": "60.000" },
+      { "agrupacioProduccio": "RETALLS 1RA", "kg": "35.000" },
+      { "agrupacioProduccio": "RETALLS 2NA", "kg": "20.000" }
+    ],
     "canals": { "unitats": "3.00", "kg": "285.000" },
     "mitgesCanals": { "unitats": "2.00", "kg": "110.000" }
   },
@@ -1984,19 +1987,15 @@ Filtros: `?nombrePorcs=5&agrupacioRendiment=KG&producte=Llom fresc de porc&dataD
 > (`dataDes`/`dataFins`) si lo hay; ningún otro filtro del panel les afecta.
 > `"0"` si la categoría no existe o no tiene líneas.
 
-> **`kgJamon`/`kgRecortes`/`kgPaletillas`** (capa 24) — rendimiento fijo por
-> cerdo, confirmado por Francesc: de un cerdo salen en promedio 12 kg de
-> jamón, 6 kg de recortes y 7 kg de paletillas. Son **constantes de
-> negocio**, NO calculadas desde `Rendiments Porcs` (no hay artículos de
-> catálogo individuales para "jamón"/"recortes"/"paletillas" con esos
-> rendimientos cargados) — simplemente `constante × nombrePorcs`. Ejemplo
-> del ejemplo de arriba con `nombrePorcs = 5`: `12 × 5 = 60,000`,
-> `6 × 5 = 30,000`, `7 × 5 = 35,000`. Con `nombrePorcs = 10` (el caso
-> confirmado por Francesc): `120,000` / `60,000` / `70,000`. Siempre traen
-> un valor — nunca `null` — porque `nombrePorcs` ya es obligatorio para
-> todo el endpoint (ver arriba). Si estos valores cambian en el futuro
-> (por ejemplo con datos reales de rendimiento porcino), están pendientes
-> de exponerse como configuración en vez de una constante en el código.
+> **`rendimentMagre`** (punt 67, 17/12/2026) — **BREAKING**, sustituye a
+> `kgJamon`/`kgRecortes`/`kgPaletillas` (tasas fijas de 12, 6 y 7 kg por
+> cerdo). Una entrada por agrupación de producción con rendimiento de tipo
+> `MAGRE` en Rendiments Porcs: `unitatsPerPorc × kgPerUnitat × nombrePorcs`.
+> `totalKgMagro` es la suma. No depende de las fechas ni de los demás
+> filtros; `[]` y `"0.000"` si no hay ningún rendimiento de magro. El cliente
+> había confirmado antes los 25 kg fijos y pidió no conectarlos a Rendiments
+> Porcs; el 17/12/2026 confirmó lo contrario (30 kg por cerdo con los datos
+> de entonces).
 
 **Las tres fórmulas**, según `agrupacioRendiment` de la categoría de cada
 producto — cada agrupación calcula un par distinto de campos, el resto
@@ -2039,19 +2038,18 @@ quedan `null` en estas filas; se calcula un único total global, no se
 reparte fila por fila):
 
 ```
-totalKgMagro      = Σ(kgPerUnitat de cada agrupación de producción marcada
-                       como magra en Rendiments Porcs) × nombrePorcs
+totalKgMagro      = Σ(unitatsPerPorc × kgPerUnitat de cada rendimiento de
+                       tipo MAGRE en Rendiments Porcs) × nombrePorcs
 diferencia global = totalKgMagro − totalKgAElaborar
 ```
 
-Ejemplo real: tres agrupaciones magras rinden 12, 6 y 7 kg por cerdo
-respectivamente. Con `nombrePorcs = 5`: `totalKgMagro = (12 + 6 + 7) × 5 =
-125`. Con `totalKgAElaborar = 512,982` (ver abajo): `Diferencia = 125 −
-512,982 = −387,982`.
+Ejemplo real: pernil 2 × 6, espatlla 2 × 3,5, retalls 1ra 1 × 7 y retalls 2na
+1 × 4 dan 30 kg por cerdo. Con `nombrePorcs = 5`: `totalKgMagro = 30 × 5 =
+150`. Con `totalKgAElaborar = 387,979`: `Diferencia = 150 − 387,979 =
+−237,979`.
 
 **`totals.totalKgAElaborar`** (cabecera): suma de la columna `kgAElaborar`
-de **todas** las filas visibles (incluidas las de agrupación `"KG"`) en el
-rango de fechas filtrado — no sólo las de agrupación `"MAGRE"`.
+**sólo** de las filas de agrupación `"MAGRE"` en el rango filtrado.
 
 > Estas fórmulas se derivaron por ingeniería inversa contra los datos de
 > ejemplo del prototipo de Lovable, y verifican exacto en las 13 filas de

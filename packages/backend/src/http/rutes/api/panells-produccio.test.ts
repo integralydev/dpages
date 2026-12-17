@@ -168,9 +168,8 @@ describe('API negoci — GET /panells/produccio (Postgres real, esquema aislado)
     // MAGRE — tres agrupaciones (nombres arbitrarios, PERNIL/ESPATLLA/
     // PAPADA no coinciden con las agrupaciones reales de negocio), con
     // kgAElaborar propios que suman 387.979 — ese es el totalKgAElaborar
-    // esperado (sólo MAGRE, ya no KG+MAGRE). kgJamon/kgRecortes/
-    // kgPaletillas/totalKgMagro son constantes fijas — no dependen de esta
-    // fixture en absoluto.
+    // esperado (sólo MAGRE, ya no KG+MAGRE). Sus rendimientos (12 + 6 + 7 kg
+    // por cerdo) dan el totalKgMagro (punt 67).
     await crearAgrupacio({
       categoriaNom: 'Peces Magres',
       agrupacioRendiment: 'MAGRE',
@@ -298,16 +297,14 @@ describe('API negoci — GET /panells/produccio (Postgres real, esquema aislado)
       // otro fix (unitatsPerPorc×1 = mismo valor) — el test dedicado de
       // más abajo cubre unitatsPerPorc≠1.
       totalKgAElaborar: '387.979',
-      // kgJamon/kgRecortes/kgPaletillas son constantes fijas (12/6/7 ×
-      // nombrePorcs), NO calculadas desde rendiments_porcs (ya se intentó
-      // conectarlas y se revirtió: es una tasa de negocio fija e
-      // independiente). Con nombrePorcs=5: 60+30+35=125, coincide con
-      // totalKgMagro (pura coincidencia con este fixture, no por diseño).
+      // Punt 67: rendiments MAGRE de la fixture (12 + 6 + 7) × 5 porcs.
       totalKgMagro: '125.000',
       diferencia: '-262.979',
-      kgJamon: '60.000',
-      kgRecortes: '30.000',
-      kgPaletillas: '35.000',
+      rendimentMagre: [
+        { agrupacioProduccio: 'ESPATLLA', kg: '30.000' },
+        { agrupacioProduccio: 'PAPADA', kg: '35.000' },
+        { agrupacioProduccio: 'PERNIL', kg: '60.000' },
+      ],
       // Sin líneas de categoria CANALS en este dataset de prueba.
       canals: { unitats: '0', kg: '0' },
       mitgesCanals: { unitats: '0', kg: '0' },
@@ -344,33 +341,6 @@ describe('API negoci — GET /panells/produccio (Postgres real, esquema aislado)
       );
       await fastify.close();
     }
-  });
-
-  it('capa 24 — kgJamon/kgRecortes/kgPaletillas escalan linealmente con nombrePorcs (12/6/7 kg por cerdo, Francesc)', async () => {
-    const fastify = construirServidor();
-
-    const conUnPorc = cuerpoJson<PanellProduccioApi>(
-      await fastify.inject({
-        method: 'GET',
-        url: `/api/v1/panells/produccio?nombrePorcs=1&dataDes=${DATA}&dataFins=${DATA}`,
-      }),
-    );
-    expect(conUnPorc.totals.kgJamon).toBe('12.000');
-    expect(conUnPorc.totals.kgRecortes).toBe('6.000');
-    expect(conUnPorc.totals.kgPaletillas).toBe('7.000');
-
-    // Ejemplo confirmado: 10 cerdos → Jamón 120, Recortes 60, Paletillas 70.
-    const conDiezPorcs = cuerpoJson<PanellProduccioApi>(
-      await fastify.inject({
-        method: 'GET',
-        url: `/api/v1/panells/produccio?nombrePorcs=10&dataDes=${DATA}&dataFins=${DATA}`,
-      }),
-    );
-    expect(conDiezPorcs.totals.kgJamon).toBe('120.000');
-    expect(conDiezPorcs.totals.kgRecortes).toBe('60.000');
-    expect(conDiezPorcs.totals.kgPaletillas).toBe('70.000');
-
-    await fastify.close();
   });
 
   it('sin nombrePorcs devuelve 400 VALIDACIO (no hay default silencioso)', async () => {
@@ -413,8 +383,7 @@ describe('API negoci — GET /panells/produccio (Postgres real, esquema aislado)
     // en la tabla con lo que muestra esta tarjeta puntual, que son cosas
     // distintas por diseño).
     expect(cuerpo.totals.totalKgAElaborar).toBe('0.000');
-    // totalKgMagro es constante fija (12+6+7)×nombrePorcs — NO depende de
-    // agrupacioRendiment.
+    // El magro disponible no depende del filtro de agrupació.
     expect(cuerpo.totals.totalKgMagro).toBe('125.000');
 
     await fastify.close();
@@ -456,14 +425,14 @@ describe('API negoci — GET /panells/produccio (Postgres real, esquema aislado)
     expect(cuerpo.dades).toHaveLength(0);
     expect(cuerpo.totals).toEqual({
       totalKgAElaborar: '0.000',
-      // kgJamon/kgRecortes/kgPaletillas/totalKgMagro son constantes fijas
-      // × nombrePorcs — NO dependen de si hay datos en el rango filtrado
-      // (ya se intentó conectarlas a rendiments_porcs y se revirtió).
+      // El magro disponible no depende de si hay demanda en el rango.
       totalKgMagro: '125.000',
       diferencia: '125.000',
-      kgJamon: '60.000',
-      kgRecortes: '30.000',
-      kgPaletillas: '35.000',
+      rendimentMagre: [
+        { agrupacioProduccio: 'ESPATLLA', kg: '30.000' },
+        { agrupacioProduccio: 'PAPADA', kg: '35.000' },
+        { agrupacioProduccio: 'PERNIL', kg: '60.000' },
+      ],
       // Fuera del rango de fechas — tampoco hay líneas CANALS que sumar.
       canals: { unitats: '0', kg: '0' },
       mitgesCanals: { unitats: '0', kg: '0' },
@@ -784,15 +753,9 @@ describe('API negoci — GET /panells/produccio (Postgres real, esquema aislado)
   // arriba usa siempre '1.00'). Confirma totalKgAElaborar (demanda real,
   // exclusivamente MAGRE — fix que SIGUE vigente).
   //
-  // Este describe originalmente también probaba que totalKgMagro/kgJamon/
-  // kgRecortes/kgPaletillas se calculaban desde estos mismos datos de
-  // rendiments_porcs — esa conexión se revirtió por completo (son 3 tasas
-  // fijas de negocio, sin relación con rendiments_porcs). El test de abajo
-  // ahora confirma justamente lo contrario: que tener agrupaciones
-  // PERNIL/RETALLS/ESPATLLA reales en rendiments_porcs NO afecta esos 4
-  // campos — para que nadie repita este mismo error sin que un test lo
-  // agarre.
-  describe('totalKgAElaborar — datos reales de PECES MAGRES (Francesc)', () => {
+  // Punt 67: los mismos datos dan también el magro disponible (30 kg por
+  // cerdo), que antes era una tasa fija de 25.
+  describe('magro — datos reales de PECES MAGRES (Francesc)', () => {
     // Fecha propia ('2026-08-15'), distinta de `DATA` ('2026-08-20', usada
     // por el fixture del describe exterior) — y raw SQL en vez de
     // `crearAgrupacio` (que hardcodea `DATA`) — para quedar totalmente
@@ -804,7 +767,24 @@ describe('API negoci — GET /panells/produccio (Postgres real, esquema aislado)
     // sola fila (540.000 en vez de 300.000 en ese intento).
     const DATA_MAGRE_REAL = '2026-08-15';
 
+    async function totalsMagre(nombrePorcs: number) {
+      const fastify = construirServidor();
+      const res = await fastify.inject({
+        method: 'GET',
+        url: `/api/v1/panells/produccio?nombrePorcs=${nombrePorcs}&dataDes=${DATA_MAGRE_REAL}&dataFins=${DATA_MAGRE_REAL}`,
+      });
+      await fastify.close();
+      expect(res.statusCode).toBe(200);
+      return cuerpoJson<PanellProduccioApi>(res).totals;
+    }
+
     beforeAll(async () => {
+      // El magro disponible suma TODOS los rendimientos MAGRE: fuera los de
+      // la fixture de arriba, que ya no hacen falta.
+      await entorn.poolTest.query(
+        `DELETE FROM rendiments_porcs rp USING categoria_producte cat
+         WHERE cat.id = rp.categoria_id AND cat.agrupacio_rendiment = 'MAGRE'`,
+      );
       const categoria = await entorn.poolTest.query<{ id: string }>(
         `INSERT INTO categoria_producte (nom, elaborat_porc, agrupacio_rendiment)
          VALUES ('PECES MAGRES REAL', true, 'MAGRE') RETURNING id`,
@@ -870,28 +850,43 @@ describe('API negoci — GET /panells/produccio (Postgres real, esquema aislado)
       }
     });
 
-    it('totalKgAElaborar = 40.0 (demanda real de las 4 agrupaciones) — totalKgMagro/kgJamon/kgRecortes/kgPaletillas NO se ven afectados por rendiments_porcs', async () => {
-      const fastify = construirServidor();
-      const res = await fastify.inject({
-        method: 'GET',
-        url: `/api/v1/panells/produccio?nombrePorcs=10&dataDes=${DATA_MAGRE_REAL}&dataFins=${DATA_MAGRE_REAL}&agrupacioRendiment=MAGRE`,
+    it('punt 67 — el magro sale de Rendiments Porcs: 30 kg por cerdo, por piezas', async () => {
+      const totals = await totalsMagre(10);
+      expect(totals.rendimentMagre).toEqual([
+        { agrupacioProduccio: 'ESPATLLA', kg: '70.000' },
+        { agrupacioProduccio: 'PERNIL', kg: '120.000' },
+        { agrupacioProduccio: 'RETALLS 1RA', kg: '70.000' },
+        { agrupacioProduccio: 'RETALLS 2NA', kg: '40.000' },
+      ]);
+      expect(totals.totalKgMagro).toBe('300.000');
+      // Demanda real de las 4 agrupaciones, 10 kg cada una.
+      expect(totals.totalKgAElaborar).toBe('40.000');
+      expect(totals.diferencia).toBe('260.000');
+      expect((await totalsMagre(1)).totalKgMagro).toBe('30.000');
+    });
+
+    it('punt 67 — cambiar o borrar un rendimiento mueve el magro; sin ninguno, 0', async () => {
+      await entorn.poolTest.query(
+        `UPDATE rendiments_porcs SET kg_per_unitat = '5.000' WHERE agrupacio_produccio = 'RETALLS 2NA'`,
+      );
+      expect((await totalsMagre(10)).totalKgMagro).toBe('310.000');
+
+      await entorn.poolTest.query(
+        `DELETE FROM rendiments_porcs WHERE agrupacio_produccio = 'RETALLS 2NA'`,
+      );
+      const sinRetalls2 = await totalsMagre(10);
+      expect(sinRetalls2.totalKgMagro).toBe('260.000');
+      expect(sinRetalls2.rendimentMagre).toHaveLength(3);
+
+      await entorn.poolTest.query(
+        `DELETE FROM rendiments_porcs rp USING categoria_producte cat
+         WHERE cat.id = rp.categoria_id AND cat.agrupacio_rendiment = 'MAGRE'`,
+      );
+      expect(await totalsMagre(10)).toMatchObject({
+        rendimentMagre: [],
+        totalKgMagro: '0.000',
+        diferencia: '-40.000',
       });
-
-      expect(res.statusCode).toBe(200);
-      const cuerpo = cuerpoJson<PanellProduccioApi>(res);
-      // Las 4 agrupaciones MAGRE de este fixture, 10.000 kg cada una —
-      // demanda real, fix que sigue vigente.
-      expect(cuerpo.totals.totalKgAElaborar).toBe('40.000');
-      // Aunque este fixture tiene rendiments_porcs reales para
-      // PERNIL/RETALLS 1RA/RETALLS 2NA/ESPATLLA (unitatsPerPorc≠1 en 2 de
-      // las 4), estos 4 campos son las constantes fijas de siempre (12/6/7
-      // × nombrePorcs=10), totalmente ajenos a esos datos.
-      expect(cuerpo.totals.kgJamon).toBe('120.000');
-      expect(cuerpo.totals.kgRecortes).toBe('60.000');
-      expect(cuerpo.totals.kgPaletillas).toBe('70.000');
-      expect(cuerpo.totals.totalKgMagro).toBe('250.000');
-
-      await fastify.close();
     });
   });
 
