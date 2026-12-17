@@ -5,7 +5,7 @@ import { formatNombre } from '@/lib/decimals';
  * `null` si no se sap (comandes anteriors) o si no n'hi ha cap.
  */
 export function tipusCaixes(bultos: number | null, petites: number | null): string | null {
-  if (bultos === null || petites === null) return null;
+  if (bultos == null || petites == null) return null;
   const grans = bultos - petites;
   const parts = [
     grans > 0 && `${formatNombre(grans)} ${grans === 1 ? 'gran' : 'grans'}`,

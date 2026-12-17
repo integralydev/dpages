@@ -1153,9 +1153,10 @@ repetidos cuentan una vez). Respuesta `201`:
 > - `PATCH /comandes/:id` acepta `caixes`: `{ "grans": 1, "petites": 1 }`
 >   (enteros de 0 a 9999, siempre los dos) las fija a mano y pone
 >   `caixesAuto: false`; `"auto"` las recalcula y vuelve a `true`.
-> - `bultos` sigue admitido en ese `PATCH`: un valor distinto al guardado
->   quita el tipo (`caixesPetites: null`) y el cálculo automático; el mismo
->   valor no cambia nada. Si vienen los dos, manda `caixes`.
+> - `bultos` sigue admitido en ese `PATCH`, sólo por las pestañas abiertas
+>   con el frontend anterior: con `caixesAuto: true` se ignora; con `false`,
+>   un valor distinto al guardado quita el tipo (`caixesPetites: null`) y el
+>   mismo valor no cambia nada. Si vienen los dos, manda `caixes`.
 
 **`DELETE /comandes/:id`** (tarea 14, 03/10/2026) — elimina una comanda que
 no tiene nada generado. Borrado físico: sus líneas e incidencias se borran

@@ -599,7 +599,7 @@ function LineFormCard({
 function caixesInicials({ bultos, caixesPetites }: ComandaDetallApi) {
   // Sense el tipus (comanda anterior al punt 61), els camps queden buits: no
   // es pot saber si eren grans o petites.
-  if (bultos === null || caixesPetites === null) return { grans: '', petites: '' };
+  if (bultos == null || caixesPetites == null) return { grans: '', petites: '' };
   return { grans: String(bultos - caixesPetites), petites: String(caixesPetites) };
 }
 
@@ -963,6 +963,10 @@ export const OrderForm = forwardRef<
     petites: caixesCalculades ? String(caixesCalculades.petites) : '',
   };
 
+  const caixesBuides = caixesManuals?.grans === '' && caixesManuals.petites === '';
+  const caixesSenseMida =
+    initialData !== undefined && !initialData.caixesAuto && initialData.caixesPetites == null;
+
   function handleCaixesChange(camp: 'grans' | 'petites', value: string) {
     setHeaderTouched(true);
     setCaixesTouched(true);
@@ -1174,11 +1178,14 @@ export const OrderForm = forwardRef<
           dataProduccio: dataProduccio ? `${dataProduccio}T00:00:00Z` : null,
           dataExpedicio: dataExpedicio ? `${dataExpedicio}T00:00:00Z` : null,
           dataLliurament: dataLliurament ? `${dataLliurament}T00:00:00Z` : null,
-          caixes: !caixesTouched
-            ? null
-            : caixesManuals
-              ? { grans: Number(caixesManuals.grans), petites: Number(caixesManuals.petites) }
-              : 'auto',
+          // Els dos camps buidats no volen dir zero caixes: es calculen soles,
+          // o no es toca res si és una comanda anterior sense la mida.
+          caixes:
+            !caixesTouched || (caixesBuides && caixesSenseMida)
+              ? null
+              : caixesManuals && !caixesBuides
+                ? { grans: Number(caixesManuals.grans), petites: Number(caixesManuals.petites) }
+                : 'auto',
           obsProduccio: obsProduccio || null,
           obsLliurament: obsLliurament || null,
           numWoo: numWoo.trim() || null,
@@ -1395,11 +1402,13 @@ export const OrderForm = forwardRef<
             <p className="text-xs text-gray-500">
               {caixesManuals === null
                 ? 'Calculades soles segons els kg demanats.'
-                : !caixesTouched &&
-                    initialData?.bultos != null &&
-                    initialData.caixesPetites === null
-                  ? `Comanda amb ${formatNombre(initialData.bultos)} ${initialData.bultos === 1 ? 'bulto' : 'bultos'}, sense indicar la mida.`
-                  : 'Posades a mà: no es recalculen.'}
+                : caixesBuides && caixesSenseMida
+                  ? initialData.bultos === null
+                    ? 'Comanda sense caixes indicades.'
+                    : `Comanda amb ${formatNombre(initialData.bultos)} ${initialData.bultos === 1 ? 'bulto' : 'bultos'}, sense indicar la mida.`
+                  : caixesBuides
+                    ? 'Es calcularan soles en desar.'
+                    : 'Posades a mà: no es recalculen.'}
               {caixesManuals !== null && !isFrozen && (
                 <>
                   {' '}

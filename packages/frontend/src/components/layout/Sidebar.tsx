@@ -124,7 +124,7 @@ function NavLink({
   collapsed: boolean;
   onNavigate?: () => void;
 }) {
-  const active = pathname === item.href;
+  const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
   const Icon = item.icon;
   return (
     <GuardedLink

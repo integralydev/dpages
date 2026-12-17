@@ -49,6 +49,14 @@ export function dillunsDeLaSetmana(dia: string): string | null {
   return aDia(ms - ((new Date(ms).getUTCDay() + 6) % 7) * UN_DIA_MS);
 }
 
+/**
+ * Punt 70: només es desen setmanes des del 2020 fins a final de l'any que
+ * ve, perquè un any mal escrit (0202, 2062) no acabi a l'històric.
+ */
+export function esSetmanaDesable(setmana: string, avui: string): boolean {
+  return setmana >= '2020-01-01' && setmana <= `${Number(avui.slice(0, 4)) + 1}-12-31`;
+}
+
 /** Punt 70: el diumenge de la setmana que comença aquest dilluns. */
 export function diumengeDeLaSetmana(dilluns: string): string | null {
   const ms = aMs(dilluns);

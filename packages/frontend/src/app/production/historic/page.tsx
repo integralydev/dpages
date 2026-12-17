@@ -24,13 +24,20 @@ import { formatDia, formatSetmana } from '@/lib/setmanes';
 export default function HistoricPorcsPage() {
   const [dataDes, setDataDes] = useState('');
   const [dataFins, setDataFins] = useState('');
-  const { data, isLoading, error, refetch, eliminar } = usePorcsSetmana({ dataDes, dataFins });
+  // Mentre s'escriu l'any, el camp passa per 0002, 0020...: encara no filtra.
+  const desEfectiu = dataDes >= '2000' ? dataDes : '';
+  const finsEfectiu = dataFins >= '2000' ? dataFins : '';
+  const { data, isLoading, error, refetch, eliminar } = usePorcsSetmana({
+    dataDes: desEfectiu,
+    dataFins: finsEfectiu,
+  });
 
   const [toDelete, setToDelete] = useState<PorcsSetmanaApi | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
-  const [printError, setPrintError] = useState<string | null>(null);
+  // Error que es mostra a la pàgina: del PDF, o en eliminar una fila que ja ha canviat.
+  const [pageError, setPageError] = useState<string | null>(null);
 
   const totalPorcs = data.reduce((suma, fila) => suma + fila.porcs, 0);
   const potImprimir = !isLoading && !error && data.length > 0;
@@ -43,6 +50,15 @@ export default function HistoricPorcsPage() {
       await eliminar(toDelete);
       setToDelete(null);
     } catch (caught) {
+      if (
+        caught instanceof ApiError &&
+        (caught.codi === 'CONFLICTE' || caught.codi === 'NO_TROBAT')
+      ) {
+        // La fila que es veia ja no és la bona: la llista s'acaba de recarregar.
+        setToDelete(null);
+        setPageError(caught.message);
+        return;
+      }
       setDeleteError(
         caught instanceof ApiError ? caught.message : "No s'ha pogut eliminar la setmana.",
       );
@@ -53,17 +69,17 @@ export default function HistoricPorcsPage() {
 
   async function handlePrint() {
     setIsPrinting(true);
-    setPrintError(null);
+    setPageError(null);
     try {
       await descarregarPdfHistoricPorcs({
         setmanes: data,
         filtres: [
-          ...(dataDes ? [`Des del ${formatDia(dataDes)}`] : []),
-          ...(dataFins ? [`Fins al ${formatDia(dataFins)}`] : []),
+          ...(desEfectiu ? [`Des del ${formatDia(desEfectiu)}`] : []),
+          ...(finsEfectiu ? [`Fins al ${formatDia(finsEfectiu)}`] : []),
         ],
       });
     } catch {
-      setPrintError("No s'ha pogut generar el PDF.");
+      setPageError("No s'ha pogut generar el PDF.");
     } finally {
       setIsPrinting(false);
     }
@@ -71,6 +87,7 @@ export default function HistoricPorcsPage() {
 
   function askDelete(fila: PorcsSetmanaApi) {
     setDeleteError(null);
+    setPageError(null);
     setToDelete(fila);
   }
 
@@ -98,7 +115,7 @@ export default function HistoricPorcsPage() {
           </button>
         }
       />
-      {printError && <p className="mb-4 text-sm text-red-600">{printError}</p>}
+      {pageError && <p className="mb-4 text-sm text-red-600">{pageError}</p>}
 
       <FilterBar>
         <DateInput label="Des de" value={dataDes} onChange={setDataDes} />
@@ -128,7 +145,7 @@ export default function HistoricPorcsPage() {
       )}
       {!isLoading && !error && data.length === 0 && (
         <p className="text-sm text-gray-500">
-          {dataDes || dataFins
+          {desEfectiu || finsEfectiu
             ? 'No hi ha cap setmana guardada en aquest període.'
             : 'Encara no hi ha cap setmana guardada. Es guarden des del Panell Producció.'}
         </p>

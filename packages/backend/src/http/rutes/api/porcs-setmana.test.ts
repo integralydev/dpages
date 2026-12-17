@@ -68,9 +68,12 @@ describe('API negoci — /porcs-setmana (Postgres real, esquema aislado)', () =>
     expect((await desar('2026-12-14', { porcs, porcsActuals: null })).statusCode).toBe(400);
   });
 
-  it.each(['2026-12-15', '2026-02-30', 'avui'])('rebutja la setmana %s', async (setmana) => {
-    expect((await desar(setmana, { porcs: 5, porcsActuals: null })).statusCode).toBe(400);
-  });
+  it.each(['2026-12-15', '2026-02-30', 'avui', '0202-12-20', '2062-12-18'])(
+    'rebutja la setmana %s',
+    async (setmana) => {
+      expect((await desar(setmana, { porcs: 5, porcsActuals: null })).statusCode).toBe(400);
+    },
+  );
 
   it('filtra per les setmanes que toquen el període', async () => {
     for (const setmana of ['2026-12-07', '2026-12-14', '2026-12-21']) {

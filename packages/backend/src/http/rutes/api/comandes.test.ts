@@ -3131,9 +3131,23 @@ describe('API negoci — /comandes (Postgres real, esquema aislado)', () => {
         caixesAuto: true,
       });
 
-      // Reenviar el mateix total (frontend anterior) no treu l'automàtic.
-      const igual = await patch(fastify, `${comanda.id}`, { bultos: 2 });
-      expect(cuerpoJson<ComandaDetallApi>(igual)).toMatchObject({ bultos: 2, caixesAuto: true });
+      // Una pestanya amb el frontend anterior envia sempre `bultos: 1`: no
+      // trepitja les caixes calculades soles.
+      const antic = await patch(fastify, `${comanda.id}`, { bultos: 1 });
+      expect(cuerpoJson<ComandaDetallApi>(antic)).toMatchObject({
+        bultos: 2,
+        caixesPetites: 0,
+        caixesAuto: true,
+      });
+
+      // Posades a mà, un total diferent sense la mida sí que mana.
+      await patch(fastify, `${comanda.id}`, { caixes: { grans: 3, petites: 2 } });
+      const total = await patch(fastify, `${comanda.id}`, { bultos: 4 });
+      expect(cuerpoJson<ComandaDetallApi>(total)).toMatchObject({
+        bultos: 4,
+        caixesPetites: null,
+        caixesAuto: false,
+      });
       await fastify.close();
     });
 

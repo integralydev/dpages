@@ -6,7 +6,7 @@ import { Modal } from '@/components/ui/Modal';
 import { usePorcsSetmana } from '@/hooks/usePorcsSetmana';
 import { ApiError } from '@/lib/api';
 import { formatNombre } from '@/lib/decimals';
-import { dillunsDeLaSetmana, formatSetmana, setmanaProposada } from '@/lib/setmanes';
+import { formatSetmana, setmanaPerDesar, setmanaProposada } from '@/lib/setmanes';
 
 /**
  * Punt 70: desa els porcs decidits per a una setmana. Es munta només quan
@@ -19,16 +19,16 @@ export function DesarPorcsModal({
 }: {
   porcs: number;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (setmana: string) => void;
 }) {
   // Qualsevol dia de la setmana val: es desa amb el seu dilluns.
   const [dia, setDia] = useState(setmanaProposada);
   const [errorDesar, setErrorDesar] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const setmana = dillunsDeLaSetmana(dia);
+  const setmana = setmanaPerDesar(dia);
 
   // Amb el dia buit (setmana null) es consulten totes: no es fa servir.
-  const { data, isLoading, error, desar } = usePorcsSetmana({
+  const { data, isLoading, error, refetch, desar } = usePorcsSetmana({
     dataDes: setmana ?? '',
     dataFins: setmana ?? '',
   });
@@ -41,7 +41,7 @@ export function DesarPorcsModal({
     setIsSaving(true);
     try {
       await desar(setmana, { porcs, porcsActuals: desada?.porcs ?? null });
-      onSaved();
+      onSaved(setmana);
     } catch (caught) {
       setErrorDesar(
         caught instanceof ApiError ? caught.message : "No s'han pogut desar els porcs.",
@@ -65,7 +65,7 @@ export function DesarPorcsModal({
           }}
         />
         <p className="mt-1.5 text-sm text-gray-900">
-          {setmana ? `Setmana del ${formatSetmana(setmana)}` : 'Tria un dia.'}
+          {setmana ? `Setmana del ${formatSetmana(setmana)}` : 'Tria un dia vàlid.'}
         </p>
       </div>
       {setmana && !isLoading && desada && (
@@ -76,7 +76,14 @@ export function DesarPorcsModal({
         </p>
       )}
       {(errorDesar ?? error) && (
-        <p className="mt-3 text-sm text-red-600">{errorDesar ?? error?.message}</p>
+        <p className="mt-3 text-sm text-red-600">
+          {errorDesar ?? error?.message}
+          {error && (
+            <button type="button" onClick={refetch} className="ml-2 font-semibold underline">
+              Torna-ho a provar
+            </button>
+          )}
+        </p>
       )}
       <div className="mt-6 flex items-center justify-between">
         <button

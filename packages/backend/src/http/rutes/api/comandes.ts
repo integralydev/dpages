@@ -1529,7 +1529,10 @@ export function registrarRutesComandes(fastify: FastifyInstance): void {
            data_produccio = CASE WHEN $8 THEN $9 ELSE data_produccio END,
            data_expedicio = CASE WHEN $10 THEN $11 ELSE data_expedicio END,
            data_lliurament = CASE WHEN $12 THEN $13 ELSE data_lliurament END,
-           bultos = CASE WHEN $14 THEN $15 ELSE bultos END,
+           -- Punt 61: bultos sol (sense caixes) només l'envien pestanyes
+           -- obertes amb la versió anterior, sempre amb un 1 per defecte: no pot
+           -- trepitjar les caixes calculades soles.
+           bultos = CASE WHEN $32 OR ($14 AND NOT caixes_auto) THEN $15 ELSE bultos END,
            obs_produccio = CASE WHEN $16 THEN $17 ELSE obs_produccio END,
            obs_lliurament = CASE WHEN $18 THEN $19 ELSE obs_lliurament END,
            poblacio_desti = CASE WHEN $20 THEN $21 ELSE poblacio_desti END,
@@ -1538,14 +1541,14 @@ export function registrarRutesComandes(fastify: FastifyInstance): void {
            data_comanda = CASE WHEN $26 THEN $27 ELSE data_comanda END,
            origen_id = CASE WHEN $28 THEN $29 ELSE origen_id END,
            num_woo = CASE WHEN $30 THEN $31 ELSE num_woo END,
-           -- Punt 61: un bultos diferent sense el tipus treu el desglossament
-           -- i el càlcul automàtic; reenviar el mateix valor no canvia res.
+           -- En una comanda posada a mà, un bultos diferent sense el tipus treu
+           -- el desglossament; reenviar el mateix valor no canvia res.
            caixes_petites = CASE WHEN $32 THEN $33
-                                 WHEN $14 AND bultos IS DISTINCT FROM $15 THEN NULL
+                                 WHEN $14 AND NOT caixes_auto
+                                      AND bultos IS DISTINCT FROM $15 THEN NULL
                                  ELSE caixes_petites END,
            caixes_auto = CASE WHEN $34 THEN true
                               WHEN $32 THEN false
-                              WHEN $14 AND bultos IS DISTINCT FROM $15 THEN false
                               ELSE caixes_auto END
          WHERE id = $1`,
         [

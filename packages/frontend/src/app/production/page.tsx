@@ -193,6 +193,8 @@ export default function ProductionPage() {
   // Punt 70: porcs desats per a la setmana que es proposa en guardar.
   const [isDesarOpen, setIsDesarOpen] = useState(false);
   const [setmana] = useState(setmanaProposada);
+  // Confirmació quan es desa una setmana que no és la proposada.
+  const [setmanaDesada, setSetmanaDesada] = useState<string | null>(null);
   const { data: porcsDesats, refetch: refetchPorcs } = usePorcsSetmana({
     dataDes: setmana,
     dataFins: setmana,
@@ -261,7 +263,10 @@ export default function ProductionPage() {
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setIsDesarOpen(true)}
+              onClick={() => {
+                setSetmanaDesada(null);
+                setIsDesarOpen(true);
+              }}
               disabled={!porcsDesables}
               className="flex items-center gap-2 rounded-full bg-ink px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
             >
@@ -280,6 +285,11 @@ export default function ProductionPage() {
             <p className="mt-2 text-xs text-gray-500">
               Per guardar-lo ha de ser un número enter, com a màxim{' '}
               {formatNombre(MAX_PORCS_SETMANA)}.
+            </p>
+          )}
+          {setmanaDesada && setmanaDesada !== setmana && (
+            <p className="mt-2 text-xs font-medium text-green-700">
+              S&apos;ha guardat la setmana del {formatSetmana(setmanaDesada)}.
             </p>
           )}
           {porcsProposada && (
@@ -531,8 +541,9 @@ export default function ProductionPage() {
             // Pot haver vist un valor nou d'algú altre (409).
             refetchPorcs();
           }}
-          onSaved={() => {
+          onSaved={(desada) => {
             setIsDesarOpen(false);
+            setSetmanaDesada(desada);
             refetchPorcs();
           }}
         />

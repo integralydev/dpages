@@ -1,4 +1,9 @@
-import { dillunsDeLaSetmana, MAX_PORCS_SETMANA, type PorcsSetmanaApi } from '@dpages/shared';
+import {
+  dillunsDeLaSetmana,
+  esSetmanaDesable,
+  MAX_PORCS_SETMANA,
+  type PorcsSetmanaApi,
+} from '@dpages/shared';
 import type { FastifyInstance } from 'fastify';
 import { pool } from '../../../db/pool.js';
 import {
@@ -106,9 +111,9 @@ export function registrarRutesPorcsSetmana(fastify: FastifyInstance): void {
    */
   fastify.put('/porcs-setmana/:setmana', { preHandler: GUARD }, async (req, reply) => {
     const setmana = llegirSetmana(req.params);
-    if (setmana === null) {
+    if (setmana === null || !esSetmanaDesable(setmana, new Date().toISOString())) {
       return enviarValidacio(reply, 'La setmana no és vàlida', [
-        { camp: 'setmana', missatge: 'ha de ser un dilluns, AAAA-MM-DD' },
+        { camp: 'setmana', missatge: "ha de ser un dilluns, del 2020 a final de l'any que ve" },
       ]);
     }
     const cos = (req.body ?? {}) as { porcs?: unknown; porcsActuals?: unknown };

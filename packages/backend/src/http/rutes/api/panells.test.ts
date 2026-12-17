@@ -516,7 +516,7 @@ describe('API negoci — /panells (Postgres real, esquema aislado)', () => {
       await fastify.inject({
         method: 'PATCH',
         url: `/api/v1/comandes/${comandaCreada.id}`,
-        payload: { bultos: 5 },
+        payload: { caixes: { grans: 3, petites: 2 } },
       });
 
       const cuerpo = cuerpoJson<PanellOficinaApi>(
@@ -524,8 +524,7 @@ describe('API negoci — /panells (Postgres real, esquema aislado)', () => {
       );
       const fila = cuerpo.dades.find((f) => f.comandaId === comandaCreada.id);
       expect(fila?.bultos).toBe(5);
-      // Un total sense tipus no es pot desglossar.
-      expect(fila?.caixesPetites).toBeNull();
+      expect(fila?.caixesPetites).toBe(2);
 
       await fastify.close();
     });
