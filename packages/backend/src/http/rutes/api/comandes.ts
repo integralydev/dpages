@@ -5,6 +5,7 @@ import {
   type TipusClient,
 } from '@dpages/shared';
 import type {
+  CaixesEdicioApi,
   ComandaDetallApi,
   ComandaDuplicadaApi,
   ComandaLiniaApi,
@@ -14,6 +15,7 @@ import type {
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import { pool } from '../../../db/pool.js';
+import { recalcularCaixes } from '../../../transform/caixes.js';
 import { calcularDatesComandaNova, diaMadrid } from '../../../transform/dates-per-defecte.js';
 import { resolverProveidorUuid } from './proveidors.js';
 import {
@@ -100,6 +102,8 @@ interface FilaComandaResum {
   data_expedicio: Date | null;
   data_lliurament: Date | null;
   bultos: number | null;
+  caixes_petites: number | null;
+  caixes_auto: boolean;
   congelat_a: Date | null;
   obs_produccio: string | null;
   obs_lliurament: string | null;
@@ -139,6 +143,8 @@ function aApiResum(fila: FilaComandaResum): ComandaResumApi {
     dataExpedicio: formatearDataApi(fila.data_expedicio),
     dataLliurament: formatearDataApi(fila.data_lliurament),
     bultos: fila.bultos,
+    caixesPetites: fila.caixes_petites,
+    caixesAuto: fila.caixes_auto,
     totalLinies: Number(fila.total_linies),
     totalKg: fila.total_kg,
     totalEur: fila.total_eur,
@@ -170,7 +176,7 @@ const SELECT_COMANDA_RESUM = `
          tr.id_seq AS transportista_id_seq, tr.nom AS transportista_nom,
          c.poblacio_desti, c.adreca_lliurament, c.data_comanda, c.data_produccio,
          COALESCE(dp.dates, '{}') AS dates_produccio_linies, c.data_expedicio,
-         c.data_lliurament, c.bultos, c.congelat_a, c.obs_produccio, c.obs_lliurament,
+         c.data_lliurament, c.bultos, c.caixes_petites, c.caixes_auto, c.congelat_a, c.obs_produccio, c.obs_lliurament,
          COALESCE(agg.total_linies, 0) AS total_linies,
          COALESCE(agg.total_kg, 0)::numeric(14,3) AS total_kg,
          COALESCE(agg.total_eur, 0)::numeric(14,2) AS total_eur,
@@ -389,6 +395,18 @@ async function protegirLiniesSiEsDeWoocommerce(
   await client.query(
     `UPDATE comanda SET linies_editades_a = now() WHERE id = $1 AND linies_editades_a IS NULL`,
     [comandaUuid],
+  );
+}
+
+/** Punt 61: topall raonable de caixes (evita un enter fora de rang). */
+const MAX_CAIXES = 9999;
+
+function esCaixesValides(valor: unknown): valor is CaixesEdicioApi {
+  if (valor === 'auto') return true;
+  if (typeof valor !== 'object' || valor === null) return false;
+  const { grans, petites } = valor as { grans?: unknown; petites?: unknown };
+  return [grans, petites].every(
+    (n) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= MAX_CAIXES,
   );
 }
 
@@ -1007,8 +1025,8 @@ export function registrarRutesComandes(fastify: FastifyInstance): void {
       const comanda = await client.query<{ id: string }>(
         `INSERT INTO comanda (origen_id, estat, client_id, tarifa_id, poblacio_desti, total,
                                data_lliurament, transportista_id, obs_lliurament, data_comanda,
-                               num_woo)
-         VALUES ($1, $2, $3, $4, NULL, $5, $6, $7, $8, $9, $10)
+                               num_woo, caixes_auto)
+         VALUES ($1, $2, $3, $4, NULL, $5, $6, $7, $8, $9, $10, true)
          RETURNING id`,
         [
           origenUuid,
@@ -1069,6 +1087,7 @@ export function registrarRutesComandes(fastify: FastifyInstance): void {
       // Tasca 40: el total provisional d'abans (unitats × preu) es
       // recalcula amb la fórmula de la tarifa ara que hi ha les línies.
       await recalcularTotalComanda(client, comandaUuid);
+      await recalcularCaixes(client, comandaUuid);
 
       await client.query('COMMIT');
     } catch (err) {
@@ -1090,7 +1109,8 @@ export function registrarRutesComandes(fastify: FastifyInstance): void {
    * líneas) y data_lliurament en blanco. Se copian cliente, tarifa,
    * transportista, dirección y observaciones de cabecera; de las líneas,
    * producto, unidades y observaciones. No se copia nada de empaquetado
-   * (unidades/kg enviados, confirmación, bultos) ni la congelación.
+   * (unidades/kg enviados, confirmación) ni la congelación. Las cajas de la
+   * copia se calculan solas (punt 61), aunque en la original se corrigieran.
    *
    * Precio y peso se resuelven de nuevo como en POST /comandes (tarifa y
    * peso de ficha actuales), no se copian: una copia es una comanda nueva.
@@ -1152,13 +1172,13 @@ export function registrarRutesComandes(fastify: FastifyInstance): void {
         const nova = await client.query<{ id: string; id_seq: string; num: string }>(
           `INSERT INTO comanda (origen_id, estat, client_id, tarifa_id, transportista_id,
                                 poblacio_desti, adreca_lliurament, obs_lliurament, obs_produccio,
-                                data_comanda, data_produccio, data_expedicio)
+                                data_comanda, data_produccio, data_expedicio, caixes_auto)
            SELECT CASE WHEN o.codi = $2
                        THEN (SELECT id FROM origen_comanda WHERE codi = 'manual')
                        ELSE c.origen_id END,
                   'esborrany', c.client_id, c.tarifa_id, c.transportista_id,
                   c.poblacio_desti, c.adreca_lliurament, c.obs_lliurament, c.obs_produccio,
-                  $3::date, $4::timestamptz, $5::timestamptz
+                  $3::date, $4::timestamptz, $5::timestamptz, true
            FROM comanda c JOIN origen_comanda o ON o.id = c.origen_id
            WHERE c.id = $1
            RETURNING id, id_seq, num`,
@@ -1250,6 +1270,7 @@ export function registrarRutesComandes(fastify: FastifyInstance): void {
           ordinal++;
         }
         await recalcularTotalComanda(client, novaUuid);
+        await recalcularCaixes(client, novaUuid);
 
         creades.push({
           id: Number(nova.rows[0]!.id_seq),
@@ -1288,6 +1309,7 @@ export function registrarRutesComandes(fastify: FastifyInstance): void {
       dataExpedicio: string | null;
       dataLliurament: string | null;
       bultos: number | null;
+      caixes: CaixesEdicioApi;
       obsProduccio: string | null;
       obsLliurament: string | null;
       numWoo: string | null;
@@ -1315,6 +1337,18 @@ export function registrarRutesComandes(fastify: FastifyInstance): void {
 
     const numWoo = llegirNumWoo(reply, cos.numWoo);
     if (numWoo === false) return;
+
+    // Punt 61: 'auto' o grans i petites alhora.
+    const caixes = cos.caixes;
+    if (caixes !== undefined && !esCaixesValides(caixes)) {
+      return enviarValidacio(reply, 'Les caixes indicades no són vàlides', [
+        {
+          camp: 'caixes',
+          missatge: `ha de ser "auto" o grans i petites, enters de 0 a ${MAX_CAIXES}`,
+        },
+      ]);
+    }
+    const caixesManuals = caixes !== undefined && caixes !== 'auto' ? caixes : null;
 
     // Issue #16 — dataComanda SÍ es editable después de creada (a diferencia
     // de producteId/categoriaId en otros endpoints): regla de negocio
@@ -1503,7 +1537,16 @@ export function registrarRutesComandes(fastify: FastifyInstance): void {
            estat = CASE WHEN $24 THEN $25 ELSE estat END,
            data_comanda = CASE WHEN $26 THEN $27 ELSE data_comanda END,
            origen_id = CASE WHEN $28 THEN $29 ELSE origen_id END,
-           num_woo = CASE WHEN $30 THEN $31 ELSE num_woo END
+           num_woo = CASE WHEN $30 THEN $31 ELSE num_woo END,
+           -- Punt 61: un bultos diferent sense el tipus treu el desglossament
+           -- i el càlcul automàtic; reenviar el mateix valor no canvia res.
+           caixes_petites = CASE WHEN $32 THEN $33
+                                 WHEN $14 AND bultos IS DISTINCT FROM $15 THEN NULL
+                                 ELSE caixes_petites END,
+           caixes_auto = CASE WHEN $34 THEN true
+                              WHEN $32 THEN false
+                              WHEN $14 AND bultos IS DISTINCT FROM $15 THEN false
+                              ELSE caixes_auto END
          WHERE id = $1`,
         [
           comandaUuid,
@@ -1519,8 +1562,9 @@ export function registrarRutesComandes(fastify: FastifyInstance): void {
           cos.dataExpedicio ?? null,
           cos.dataLliurament !== undefined,
           cos.dataLliurament ?? null,
-          cos.bultos !== undefined,
-          cos.bultos ?? null,
+          // `caixes` mana sobre `bultos` si venen tots dos.
+          caixesManuals !== null || (caixes === undefined && cos.bultos !== undefined),
+          caixesManuals ? caixesManuals.grans + caixesManuals.petites : (cos.bultos ?? null),
           cos.obsProduccio !== undefined,
           cos.obsProduccio ?? null,
           cos.obsLliurament !== undefined,
@@ -1537,8 +1581,12 @@ export function registrarRutesComandes(fastify: FastifyInstance): void {
           origenUuid ?? null,
           numWoo !== undefined,
           numWoo ?? null,
+          caixesManuals !== null,
+          caixesManuals?.petites ?? null,
+          caixes === 'auto',
         ],
       );
+      if (caixes === 'auto') await recalcularCaixes(client, comandaUuid);
 
       if (aplicarALinies) {
         // Les dates de línia es guarden a mitjanit UTC ("...T00:00:00Z"),
@@ -1780,6 +1828,7 @@ export function registrarRutesComandes(fastify: FastifyInstance): void {
         }
 
         await recalcularTotalComanda(client, comandaUuid);
+        await recalcularCaixes(client, comandaUuid);
 
         await client.query('COMMIT');
       } catch (err) {
@@ -1964,6 +2013,7 @@ export function registrarRutesComandes(fastify: FastifyInstance): void {
         }
 
         await recalcularTotalComanda(client, comandaUuid);
+        await recalcularCaixes(client, comandaUuid);
 
         await client.query('COMMIT');
       } catch (err) {
@@ -2142,6 +2192,7 @@ export function registrarRutesComandes(fastify: FastifyInstance): void {
           await client.query('ROLLBACK');
           return enviarNoTrobat(reply, 'Línia no trobada');
         }
+        await recalcularCaixes(client, comandaUuid);
 
         await client.query('COMMIT');
       } catch (err) {

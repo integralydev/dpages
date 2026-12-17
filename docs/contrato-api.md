@@ -777,6 +777,8 @@ VALIDACIO`; un id inexistente no coincide con nada (no es error).
       "dataExpedicio": "2026-08-17T00:00:00Z",
       "dataLliurament": "2026-08-18T00:00:00Z",
       "bultos": 3,
+      "caixesPetites": 1,
+      "caixesAuto": true,
       "totalLinies": 8,
       "totalKg": "24.500",
       "totalEur": "312.40",
@@ -866,6 +868,8 @@ VALIDACIO`; un id inexistente no coincide con nada (no es error).
   "dataExpedicio": "2026-08-17T00:00:00Z",
   "dataLliurament": "2026-08-18T00:00:00Z",
   "bultos": 3,
+  "caixesPetites": 1,
+  "caixesAuto": true,
   "obsProduccio": "Tallar més gruixut",
   "obsLliurament": "Entregar pels matins",
   "totalKg": "24.500",
@@ -1128,14 +1132,30 @@ repetidos cuentan una vez). Respuesta `201`:
 > - Se copian cliente, tarifa, transportista, población, dirección y
 >   observaciones de cabecera; de las líneas, producto, unidades, kg (sólo
 >   en artículos a medida) y observaciones de producción y empaquetado.
-> - No se copia nada de empaquetado (unidades/kg enviados, confirmación,
->   bultos) ni la congelación.
+> - No se copia nada de empaquetado (unidades/kg enviados, confirmación) ni
+>   la congelación. Las cajas se calculan de nuevo (punt 61).
 > - Precio y peso de ficha se resuelven de nuevo como en `POST /comandes`
 >   (tarifa y ficha actuales); un precio sin resolver registra la misma
 >   incidencia `sense_preu`.
 > - Una comanda de WooCommerce se duplica con origen `manual` (tarea 11).
 >   Sus líneas sin artículo resuelto no se copian (`liniesOmeses`).
 > - Todo o nada: si algún id no existe, `400 VALIDACIO` y no se crea ninguna.
+
+> **Cajas (punt 61, 17/12/2026).** `bultos` es el total de cajas,
+> `caixesPetites` cuántas de ellas son pequeñas (el resto, grandes; `null` =
+> no se sabe, pedidos anteriores) y `caixesAuto` si se recalculan solas.
+>
+> - Todo pedido nuevo (manual, duplicado o web) nace con `caixesAuto: true`:
+>   se calculan con los kg **pedidos** de las líneas activas
+>   (`calcularCaixes`, en `@dpages/shared`) y se recalculan al crear, editar o
+>   borrar una línea y con cada sincronización que las cambie. Sin ningún
+>   peso conocido, `bultos` y `caixesPetites` son `null`.
+> - `PATCH /comandes/:id` acepta `caixes`: `{ "grans": 1, "petites": 1 }`
+>   (enteros de 0 a 9999, siempre los dos) las fija a mano y pone
+>   `caixesAuto: false`; `"auto"` las recalcula y vuelve a `true`.
+> - `bultos` sigue admitido en ese `PATCH`: un valor distinto al guardado
+>   quita el tipo (`caixesPetites: null`) y el cálculo automático; el mismo
+>   valor no cambia nada. Si vienen los dos, manda `caixes`.
 
 **`DELETE /comandes/:id`** (tarea 14, 03/10/2026) — elimina una comanda que
 no tiene nada generado. Borrado físico: sus líneas e incidencias se borran
@@ -1356,6 +1376,7 @@ Filtros: `?dataExpedicioDes=&dataExpedicioFins=&dataComandaDes=&dataComandaFins=
       "dataExpedicio": "2026-08-17T00:00:00Z",
       "dataLliurament": "2026-08-18T00:00:00Z",
       "bultos": 3,
+      "caixesPetites": 1,
       "linies": 8,
       "totalKg": "24.500",
       "totalEur": "312.40",
@@ -1370,7 +1391,8 @@ Filtros: `?dataExpedicioDes=&dataExpedicioFins=&dataComandaDes=&dataComandaFins=
 ```
 
 > **`bultos` (capa 35)** — sin novedad más allá de exponerlo: es
-> `comanda.bultos` tal cual, editable vía `PATCH /comandes/:id`.
+> `comanda.bultos` tal cual. Desde el punt 61 se calcula solo; ver
+> «Cajas» en la sección 4.5.
 >
 > **`obsProduccio` (capa 35) — BREAKING, cambió de tipo.** Antes era el
 > texto de `comanda.obsProduccio` (`string | null`); ahora es un booleano

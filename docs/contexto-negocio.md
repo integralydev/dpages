@@ -119,6 +119,16 @@ Puesta en producción objetivo: **finales de septiembre de 2026**.
   también lo toman al crearse. El Panell Obrador filtra por proveedor o
   «Sense proveïdor». Un proveedor se puede borrar sólo si nadie lo usa.
   Sustituye la petición original del punto 55 (etiquetas libres).
+- Cajas automáticas (punt 61, confirmado por el cliente el 17/12/2026): el
+  pedido calcula cuántas cajas necesita según los kg **pedidos** (de momento
+  no trabajan con los enviados): una grande por cada 20 kg y, para lo que
+  sobra, una pequeña si son menos de 8 kg u otra grande si son 8 o más.
+  Ejemplos: 5 kg, 1 pequeña; 8 y 20 kg, 1 grande; 22 kg, 1 grande y 1
+  pequeña; 28 kg, 2 grandes. El cliente sólo concretó que la última puede ser
+  pequeña «si en sobra poc»; el límite de 8 kg para ese resto es el mismo que
+  dio para distinguir pequeña y grande. Oficina las puede corregir a mano y
+  volver al cálculo con «Recalcular». Sólo pedidos nuevos. El cliente sabe que
+  para un cálculo exacto harían falta las dimensiones de cada artículo.
 - El sistema sólo lee de WooCommerce. Nunca escribe de vuelta. La credencial
   de API es de sólo lectura.
 

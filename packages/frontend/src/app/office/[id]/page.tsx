@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { DataCard, DataCardField, DataCardGrid } from '@/components/ui/DataCard';
+import { textCaixes } from '@/lib/caixes';
 import { ESTAT_LABELS, estatBadgeVariant } from '@/lib/comandaEstat';
 import { api, ApiError, type ComandaDetallApi, type ComandaLiniaApi } from '@/lib/api';
 import { formatData } from '@/lib/dates';
@@ -182,7 +183,10 @@ export default function OfficeOrderDetailPage() {
                 label="Data expedició"
                 value={order.dataExpedicio ? formatData(order.dataExpedicio, false) : '—'}
               />
-              <Field label="Núm. bultos" value={order.bultos ?? '—'} />
+              <Field
+                label="Núm. bultos"
+                value={textCaixes(order.bultos, order.caixesPetites, '—')}
+              />
             </div>
 
             <div className="mt-4">

@@ -4,6 +4,7 @@ import { env } from '../config/env.js';
 import { pool as poolPerDefecte } from '../db/pool.js';
 import { logger } from '../lib/logger.js';
 import { parsearFechaGmt } from '../sync/fechas.js';
+import { recalcularCaixes } from './caixes.js';
 import { calcularDatesComandaNova, diaMadrid, type DatesComandaNova } from './dates-per-defecte.js';
 import { calcularPesLinia } from './pes.js';
 import { resolverArticle } from './resolucio-article.js';
@@ -239,9 +240,9 @@ async function crearComanda(
   // se respeta. Si la tarifa 01 no existe, el pedido entra sin tarifa (como
   // antes de la tarea 42) y queda un aviso en el log.
   const res = await client.query<{ id: string; tarifa_id: string | null }>(
-    `INSERT INTO comanda (woo_order_id, origen_id, estat, estat_web, poblacio_desti, total, data_modificacio_woo, client_id, data_comanda, data_produccio, data_expedicio, adreca_lliurament, obs_lliurament, tarifa_id, num_woo)
+    `INSERT INTO comanda (woo_order_id, origen_id, estat, estat_web, poblacio_desti, total, data_modificacio_woo, client_id, data_comanda, data_produccio, data_expedicio, adreca_lliurament, obs_lliurament, tarifa_id, num_woo, caixes_auto)
      VALUES ($1, $2, 'esborrany', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
-             (SELECT id FROM tarifa WHERE codi = $13), $14)
+             (SELECT id FROM tarifa WHERE codi = $13), $14, true)
      RETURNING id, tarifa_id`,
     [
       wooOrder.id,
@@ -720,6 +721,8 @@ export async function transformarComanda(
     wooOrder,
     dataProduccioNoves,
   );
+  // Punt 61: només a les comandes noves (caixes_auto), no a les d'abans.
+  await recalcularCaixes(client, comandaId);
 
   if (liniesNoResoltes > 0) {
     await registrarIncidencia(

@@ -548,6 +548,7 @@ export function registrarRutesPanells(fastify: FastifyInstance): void {
         data_expedicio: Date | null;
         data_lliurament: Date | null;
         bultos: number | null;
+        caixes_petites: number | null;
         linies: string;
         total_kg: string;
         total_eur: string;
@@ -558,7 +559,7 @@ export function registrarRutesPanells(fastify: FastifyInstance): void {
       }>(
         `SELECT c.id_seq, c.num, c.num_woo, cl.nom AS client_nom, c.poblacio_desti, t.nom AS tarifa_nom,
               tr.nom AS transportista_nom, c.estat, c.data_comanda, c.data_expedicio,
-              c.data_lliurament, c.bultos, COALESCE(agg.linies, 0) AS linies,
+              c.data_lliurament, c.bultos, c.caixes_petites, COALESCE(agg.linies, 0) AS linies,
               COALESCE(agg.total_kg, 0)::numeric(14,3) AS total_kg,
               COALESCE(agg.total_eur, 0)::numeric(14,2) AS total_eur,
               (
@@ -590,6 +591,7 @@ export function registrarRutesPanells(fastify: FastifyInstance): void {
         dataExpedicio: formatearDataApi(f.data_expedicio),
         dataLliurament: formatearDataApi(f.data_lliurament),
         bultos: f.bultos,
+        caixesPetites: f.caixes_petites,
         linies: Number(f.linies),
         totalKg: f.total_kg,
         totalEur: f.total_eur,

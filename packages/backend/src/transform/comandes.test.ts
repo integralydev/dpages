@@ -1398,4 +1398,51 @@ describe('tarifa web por defecto (tarea 42, 17/11/2026)', () => {
     expect(res.rows[0]!.data_modificacio_woo.toISOString()).toBe('2026-05-13T10:00:00.000Z');
     expect(res.rows[0]!.tarifa_id).toBe(tarifa03Id);
   });
+
+  describe('cajas automáticas (punt 61, 17/12/2026)', () => {
+    async function caixes(comandaId: string) {
+      const res = await poolTest.query(
+        'SELECT bultos, caixes_petites, caixes_auto FROM comanda WHERE id = $1',
+        [comandaId],
+      );
+      return res.rows[0] as unknown;
+    }
+    /** El artículo del fixture (LLF01), con peso de ficha. */
+    function ambUnitats(wooOrder: WooOrder, quantity: number): WooOrder {
+      return {
+        ...wooOrder,
+        line_items: wooOrder.line_items.map((item) => ({ ...item, quantity })),
+      };
+    }
+
+    it('sin peso conocido quedan sin valor, y el cálculo sigue activo', async () => {
+      const comandaId = await transformar(pedido(961001, 'NIF-CAIXES-1'));
+      expect(await caixes(comandaId)).toEqual({
+        bultos: null,
+        caixes_petites: null,
+        caixes_auto: true,
+      });
+    });
+
+    it('se calculan al entrar, siguen al pedido y respetan lo corregido a mano', async () => {
+      await poolTest.query(
+        `INSERT INTO producte (codi, descripcio, pes_kg, tipus)
+         VALUES ('LLF01', 'Llom fresc de porc', '2.000', 'simple')`,
+      );
+      const id = 961002;
+      const nif = 'NIF-CAIXES-2';
+      const comandaId = await transformar(ambUnitats(pedido(id, nif), 11));
+      expect(await caixes(comandaId)).toEqual({ bultos: 2, caixes_petites: 1, caixes_auto: true });
+
+      await transformar(ambUnitats(pedido(id, nif, '2026-05-13T10:00:00'), 2));
+      expect(await caixes(comandaId)).toEqual({ bultos: 1, caixes_petites: 1, caixes_auto: true });
+
+      await poolTest.query(
+        'UPDATE comanda SET bultos = 4, caixes_petites = 0, caixes_auto = false WHERE id = $1',
+        [comandaId],
+      );
+      await transformar(ambUnitats(pedido(id, nif, '2026-05-14T10:00:00'), 11));
+      expect(await caixes(comandaId)).toEqual({ bultos: 4, caixes_petites: 0, caixes_auto: false });
+    });
+  });
 });

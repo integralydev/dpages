@@ -35,6 +35,7 @@ export type {
   OrigenComandaApi,
   ReferenciaApi,
   ComandaResumApi,
+  CaixesEdicioApi,
   ComandaDetallApi,
   ComandaDuplicadaApi,
   ComandaLiniaApi,
