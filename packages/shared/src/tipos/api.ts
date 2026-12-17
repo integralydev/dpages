@@ -919,6 +919,26 @@ export interface PanellProduccioApi {
   paginacio: Paginacio;
 }
 
+/** Punt 70: màxim de porcs que es poden desar en una setmana. */
+export const MAX_PORCS_SETMANA = 9999;
+
+/** Punt 70: porcs que s'ha decidit fer una setmana (una fila per setmana). */
+export interface PorcsSetmanaApi {
+  /** Dilluns de la setmana, "AAAA-MM-DD". És l'identificador. */
+  setmana: string;
+  porcs: number;
+  /** Nom de qui ho va desar per última vegada. */
+  desatPer: string | null;
+  desatEl: string;
+}
+
+/** Cos de `PUT /porcs-setmana/:setmana`. */
+export interface PorcsSetmanaEntradaApi {
+  porcs: number;
+  /** El valor desat que veia l'usuari; `null` si no n'hi havia cap. */
+  porcsActuals: number | null;
+}
+
 // ── 6 · Usuaris i rols ────────────────────────────────────────────────────
 
 /**

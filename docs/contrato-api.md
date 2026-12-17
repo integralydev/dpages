@@ -2060,6 +2060,42 @@ Ejemplo real: pernil 2 × 6, espatlla 2 × 3,5, retalls 1ra 1 × 7 y retalls 2na
 
 ---
 
+### 4.10 bis · Porcs per setmana
+
+Punt 70 (17/12/2026). Porcs que se decide hacer cada semana, para la
+trazabilidad y las inspecciones. Una fila por semana, identificada por su
+lunes. Módulo `panell-produccio` para todo.
+
+**`GET /porcs-setmana`** — paginado, de la semana más reciente a la más
+antigua. `?dataDes=`/`?dataFins=` (opcionales, `AAAA-MM-DD`): semanas con algún
+día dentro del período. Fecha no válida → `400 VALIDACIO`.
+
+```json
+{
+  "dades": [
+    {
+      "setmana": "2026-12-21",
+      "porcs": 14,
+      "desatPer": "[redactat]",
+      "desatEl": "2026-12-17T11:30:00Z"
+    }
+  ],
+  "paginacio": { "pagina": 1, "mida": 50, "total": 1, "totalPagines": 1 }
+}
+```
+
+**`PUT /porcs-setmana/:setmana`** — `{ "porcs": 14, "porcsActuals": null }`.
+`:setmana` tiene que ser un lunes; `porcs`, entero entre 1 y 9999.
+`porcsActuals` es el valor guardado que veía el usuario (`null` = ninguno): si
+ya no coincide, `409 CONFLICTE` y no se toca nada. Así nunca se sobrescribe
+sin aviso. Al corregir queda sólo el último valor.
+
+**`DELETE /porcs-setmana/:setmana?porcsActuals=14`** — `204`. `porcsActuals` es
+obligatorio: si ya no es el valor guardado, `409 CONFLICTE`. `404` si la semana
+no tiene porcs guardados.
+
+---
+
 ### 4.11 · Orígens de comanda
 
 Confirmada con el cliente el 18/08/2026, implementada capa 43. CRUD de la

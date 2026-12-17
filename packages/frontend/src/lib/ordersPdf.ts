@@ -7,11 +7,13 @@ import type {
   FilaPanellObradorAcumulatApi,
   FilaPanellObradorApi,
   FilaPanellOficinaApi,
+  PorcsSetmanaApi,
   TotalsPanellCompresApi,
 } from '@/lib/api';
 import { ESTAT_LABELS } from '@/lib/comandaEstat';
 import { formatData } from '@/lib/dates';
-import { formatDecimal } from '@/lib/decimals';
+import { formatDecimal, formatNombre } from '@/lib/decimals';
+import { formatSetmana } from '@/lib/setmanes';
 
 /**
  * Llistats de comandes en PDF, A4 apaisat (petició del client, 29/09/2026):
@@ -620,6 +622,41 @@ export function descarregarPdfCompresAgrupat({
       formatDecimal(grup.kgDemanats, 3),
       formatDecimal(grup.kgLliurats, 3),
       `${grup.liniesConfirmades}/${grup.linies}`,
+    ]),
+  });
+}
+
+// ── Històric de porcs (punt 70) ──────────────────────────────────────────
+
+// 273 mm útils.
+const COLUMNES_HISTORIC_PORCS: ColumnaPdf[] = [
+  { titol: 'Setmana', ample: 85, negreta: true },
+  { titol: 'Porcs', ample: 38, alineacio: 'right', negreta: true },
+  { titol: 'Guardat per', ample: 90 },
+  { titol: 'Guardat el', ample: 60 },
+];
+
+export function descarregarPdfHistoricPorcs({
+  setmanes,
+  filtres,
+}: {
+  setmanes: PorcsSetmanaApi[];
+  filtres: string[];
+}): Promise<void> {
+  const total = setmanes.reduce((suma, fila) => suma + fila.porcs, 0);
+  return descarregarPdfLlistat({
+    titol: 'Històric de porcs per setmana',
+    nomFitxer: 'historic-porcs',
+    columnes: COLUMNES_HISTORIC_PORCS,
+    resum: `${setmanes.length} ${setmanes.length === 1 ? 'setmana' : 'setmanes'} · ${formatNombre(total)} ${total === 1 ? 'porc' : 'porcs'}`,
+    filtres,
+    senseFiltres: 'Filtres: cap (totes les setmanes guardades)',
+    midaLletra: 10,
+    files: setmanes.map((fila) => [
+      formatSetmana(fila.setmana),
+      formatNombre(fila.porcs),
+      fila.desatPer ?? '-',
+      formatData(fila.desatEl, true),
     ]),
   });
 }

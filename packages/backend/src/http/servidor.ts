@@ -17,6 +17,7 @@ import { registrarRutesRols } from './rutes/api/rols.js';
 import { registrarRutesTarifes } from './rutes/api/tarifes.js';
 import { registrarRutaTreball } from './rutes/api/treball.js';
 import { registrarRutesTransportistes } from './rutes/api/transportistes.js';
+import { registrarRutesPorcsSetmana } from './rutes/api/porcs-setmana.js';
 import { registrarRutesProveidors } from './rutes/api/proveidors.js';
 import { registrarRutesUsuaris } from './rutes/api/usuaris.js';
 import { registrarRutaSalut } from './rutes/salut.js';
@@ -119,6 +120,7 @@ export function construirServidor(): FastifyInstance {
       registrarRutaDesferLliurament(api);
       registrarRutaTreball(api);
       registrarRutesPanells(api);
+      registrarRutesPorcsSetmana(api);
       registrarRutesUsuaris(api);
       registrarRutesRols(api);
       done();

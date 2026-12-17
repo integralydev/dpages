@@ -54,6 +54,8 @@ export type {
   UsuariCreatRespostaApi,
   RolApi,
   RespostaPaginada,
+  PorcsSetmanaApi,
+  PorcsSetmanaEntradaApi,
   PanellOficinaApi,
   FilaPanellOficinaApi,
   TotalsPanellOficinaApi,

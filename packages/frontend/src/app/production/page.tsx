@@ -1,6 +1,8 @@
 'use client';
 
-import { Package } from 'lucide-react';
+import { MAX_PORCS_SETMANA } from '@dpages/shared';
+import { History, Package, Save } from 'lucide-react';
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { AsyncCombobox } from '@/components/ui/AsyncCombobox';
 import { ClearFiltersButton, FilterBar } from '@/components/ui/FilterBar';
@@ -11,10 +13,13 @@ import { Pagination } from '@/components/ui/Pagination';
 import { SimpleDropdown } from '@/components/ui/SimpleDropdown';
 import { StatCard } from '@/components/ui/StatCard';
 import { useCatalog } from '@/hooks/useCatalog';
+import { usePorcsSetmana } from '@/hooks/usePorcsSetmana';
 import { useProductionPanell } from '@/hooks/useProductionPanell';
 import type { PanellProduccioFilaApi } from '@/lib/api';
-import { agruparMilers, formatDecimal } from '@/lib/decimals';
+import { agruparMilers, formatDecimal, formatNombre } from '@/lib/decimals';
 import { MAX_LOCAL_COMBOBOX_RESULTS, matchesProductQuery } from '@/lib/productSearch';
+import { formatSetmana, setmanaProposada } from '@/lib/setmanes';
+import { DesarPorcsModal } from './DesarPorcsModal';
 
 const ALL = 'Totes';
 const AGRUPACIONS_RENDIMENT = ['KG', 'MAGRE', 'PAQ'];
@@ -185,6 +190,17 @@ export default function ProductionPage() {
   // exactament igual que 0/negatiu: sense fetch, mateix missatge.
   const nombrePorcsError = !nombrePorcsValid ? 'El mínim és 1.' : null;
 
+  // Punt 70: porcs desats per a la setmana que es proposa en guardar.
+  const [isDesarOpen, setIsDesarOpen] = useState(false);
+  const [setmana] = useState(setmanaProposada);
+  const { data: porcsDesats, refetch: refetchPorcs } = usePorcsSetmana({
+    dataDes: setmana,
+    dataFins: setmana,
+  });
+  const porcsProposada = porcsDesats[0];
+  const porcsDesables =
+    nombrePorcsValid && Number.isInteger(nombrePorcs) && nombrePorcs <= MAX_PORCS_SETMANA;
+
   const filters = useMemo(
     () => ({
       nombrePorcs: nombrePorcsValid ? nombrePorcs : null,
@@ -240,6 +256,40 @@ export default function ProductionPage() {
             />
             {nombrePorcsError && <span className="text-xs text-red-600">{nombrePorcsError}</span>}
           </label>
+          {/* Punt 70: el número es pot anar canviant per fer proves; només es
+              desa a l'històric en prémer «Guardar». */}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsDesarOpen(true)}
+              disabled={!porcsDesables}
+              className="flex items-center gap-2 rounded-full bg-ink px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <Save className="h-4 w-4" />
+              Guardar
+            </button>
+            <Link
+              href="/production/historic"
+              className="flex items-center gap-2 rounded-full border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            >
+              <History className="h-4 w-4" />
+              Històric de porcs
+            </Link>
+          </div>
+          {nombrePorcsValid && !porcsDesables && (
+            <p className="mt-2 text-xs text-gray-500">
+              Per guardar-lo ha de ser un número enter, com a màxim{' '}
+              {formatNombre(MAX_PORCS_SETMANA)}.
+            </p>
+          )}
+          {porcsProposada && (
+            <p className="mt-2 text-xs text-gray-500">
+              Guardat per a la setmana del {formatSetmana(setmana)}:{' '}
+              <span className="font-bold text-gray-900">
+                {formatNombre(porcsProposada.porcs)} {porcsProposada.porcs === 1 ? 'porc' : 'porcs'}
+              </span>
+            </p>
+          )}
           {/* Fix (causa real d'overflow a 1024px, confirmat amb mesura DOM
               real): `sm:grid-cols-3` (minmax(0,1fr) per defecte a Tailwind)
               no té cap límit inferior — a un ample de columna prou estret
@@ -472,6 +522,20 @@ export default function ProductionPage() {
               amb la resta de pantalles. */}
           {paginacio && <Pagination paginacio={paginacio} onPageChange={setPagina} />}
         </>
+      )}
+      {isDesarOpen && nombrePorcs !== null && (
+        <DesarPorcsModal
+          porcs={nombrePorcs}
+          onClose={() => {
+            setIsDesarOpen(false);
+            // Pot haver vist un valor nou d'algú altre (409).
+            refetchPorcs();
+          }}
+          onSaved={() => {
+            setIsDesarOpen(false);
+            refetchPorcs();
+          }}
+        />
       )}
     </div>
   );

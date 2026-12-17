@@ -24,24 +24,33 @@ function aDia(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
+/** Mil·lisegons UTC del dia, o `null` si no és un dia vàlid "AAAA-MM-DD". */
+function aMs(diaIso: string): number | null {
+  const parts = PATRO_DIA.exec(diaIso);
+  if (!parts) return null;
+  const ms = Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]));
+  return aDia(ms) === diaIso ? ms : null;
+}
+
 /** `null` si `dataComanda` no és un dia vàlid "AAAA-MM-DD". */
 export function calcularDatesPerDefecte(dataComanda: string): DatesPerDefecte | null {
-  const parts = PATRO_DIA.exec(dataComanda);
-  if (!parts) return null;
-  const any = Number(parts[1]);
-  const mes = Number(parts[2]);
-  const dia = Number(parts[3]);
-  const ms = Date.UTC(any, mes - 1, dia);
-  const data = new Date(ms);
-  if (
-    data.getUTCFullYear() !== any ||
-    data.getUTCMonth() !== mes - 1 ||
-    data.getUTCDate() !== dia
-  ) {
-    return null;
-  }
+  const ms = aMs(dataComanda);
+  if (ms === null) return null;
   // getUTCDay: 0 = diumenge, 1 = dilluns … 6 = dissabte.
-  const diesFinsDilluns = (8 - data.getUTCDay()) % 7;
+  const diesFinsDilluns = (8 - new Date(ms).getUTCDay()) % 7;
   const produccio = ms + diesFinsDilluns * UN_DIA_MS;
   return { dataProduccio: aDia(produccio), dataExpedicio: aDia(produccio + UN_DIA_MS) };
+}
+
+/** Punt 70: el dilluns de la setmana (dilluns a diumenge) d'un dia. */
+export function dillunsDeLaSetmana(dia: string): string | null {
+  const ms = aMs(dia);
+  if (ms === null) return null;
+  return aDia(ms - ((new Date(ms).getUTCDay() + 6) % 7) * UN_DIA_MS);
+}
+
+/** Punt 70: el diumenge de la setmana que comença aquest dilluns. */
+export function diumengeDeLaSetmana(dilluns: string): string | null {
+  const ms = aMs(dilluns);
+  return ms === null ? null : aDia(ms + 6 * UN_DIA_MS);
 }

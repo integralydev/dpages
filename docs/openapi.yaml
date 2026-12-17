@@ -1742,6 +1742,72 @@ paths:
               schema: { $ref: '#/components/schemas/Usuari' }
         '403': { $ref: '#/components/responses/SensePermis' }
 
+  /api/v1/porcs-setmana:
+    get:
+      summary: Porcs decididos por semana (punt 70)
+      parameters:
+        - { name: dataDes, in: query, schema: { type: string, format: date } }
+        - { name: dataFins, in: query, schema: { type: string, format: date } }
+        - { name: pagina, in: query, schema: { type: integer } }
+        - { name: mida, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: Semanas, de la más reciente a la más antigua.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dades: { type: array, items: { $ref: '#/components/schemas/PorcsSetmana' } }
+                  paginacio: { $ref: '#/components/schemas/Paginacio' }
+        '400': { description: Fecha no válida }
+        '403': { description: Sin el módulo panell-produccio }
+
+  /api/v1/porcs-setmana/{setmana}:
+    parameters:
+      - name: setmana
+        in: path
+        required: true
+        description: Lunes de la semana.
+        schema: { type: string, format: date }
+    put:
+      summary: Guarda los porcs de una semana
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [porcs]
+              properties:
+                porcs: { type: integer, minimum: 1, maximum: 9999 }
+                porcsActuals:
+                  type: integer
+                  nullable: true
+                  description: Valor guardado que veía el usuario; null si no había.
+      responses:
+        '200':
+          description: Semana guardada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PorcsSetmana' }
+        '400': { description: Semana o número no válidos }
+        '403': { description: Sin el módulo panell-produccio }
+        '409': { description: El valor guardado ya no es porcsActuals }
+    delete:
+      summary: Elimina los porcs de una semana
+      parameters:
+        - name: porcsActuals
+          in: query
+          required: true
+          description: Valor guardado que veía el usuario.
+          schema: { type: integer }
+      responses:
+        '204': { description: Eliminada }
+        '403': { description: Sin el módulo panell-produccio }
+        '404': { description: La semana no tiene porcs guardados }
+        '409': { description: El valor guardado ya no es porcsActuals }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2471,6 +2537,14 @@ components:
           description: Estable una vez creado — no se edita por PATCH.
         nom: { type: string }
         actiu: { type: boolean, default: true }
+
+    PorcsSetmana:
+      type: object
+      properties:
+        setmana: { type: string, format: date }
+        porcs: { type: integer }
+        desatPer: { type: string, nullable: true }
+        desatEl: { type: string, format: date-time }
 
     PanellProduccioFila:
       type: object
