@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   api,
   ApiError,
+  type CaixesEdicioApi,
   type ComandaCreacioApi,
   type ComandaDetallApi,
   type ComandaResumApi,
@@ -75,7 +76,8 @@ export type OrderFormValues = {
   dataProduccio: string | null;
   dataExpedicio: string | null;
   dataLliurament: string | null;
-  bultos: number | null;
+  /** Punt 61: `null` = sense canvis (en creació, càlcul automàtic). */
+  caixes: CaixesEdicioApi | null;
   obsProduccio: string | null;
   obsLliurament: string | null;
   /** Tasca 53: «Núm. comanda WooCommerce»; `null` = sense número. */
@@ -285,7 +287,7 @@ export function useOrders(filters: OrderListFilters = {}): UseOrdersResult {
       // Tasca 15: `dataProduccio` de capçalera torna a ser un camp propi.
       const patchCos: Record<string, unknown> = {};
       if (values.dataProduccio !== null) patchCos.dataProduccio = values.dataProduccio;
-      if (values.bultos !== null) patchCos.bultos = values.bultos;
+      if (values.caixes !== null) patchCos.caixes = values.caixes;
       if (values.poblacioDesti !== null) patchCos.poblacioDesti = values.poblacioDesti;
       if (values.adrecaLliurament !== null) patchCos.adrecaLliurament = values.adrecaLliurament;
       if (values.obsProduccio !== null) patchCos.obsProduccio = values.obsProduccio;
@@ -323,7 +325,6 @@ export function useOrders(filters: OrderListFilters = {}): UseOrdersResult {
         dataProduccio: values.dataProduccio,
         dataExpedicio: values.dataExpedicio,
         dataLliurament: values.dataLliurament,
-        bultos: values.bultos,
         obsProduccio: values.obsProduccio,
         obsLliurament: values.obsLliurament,
         numWoo: values.numWoo,
@@ -339,6 +340,7 @@ export function useOrders(filters: OrderListFilters = {}): UseOrdersResult {
       if (values.estat !== 'amb_incidencia') {
         cos.estat = values.estat;
       }
+      if (values.caixes !== null) cos.caixes = values.caixes;
       // `null` = l'usuari no ha tocat l'origen (ver JSDoc de
       // OrderFormValues.origen) — s'omet la clau del tot, no es manda
       // `null` al PATCH (que el backend interpretaria com "no vingut",

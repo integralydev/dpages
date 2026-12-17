@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Printer } from 'lucide-react';
 import { AsyncCombobox, type ComboboxOption } from '@/components/ui/AsyncCombobox';
 import { Badge } from '@/components/ui/Badge';
+import { CaixesCell } from '@/components/ui/CaixesCell';
 import { DataCard, DataCardField, DataCardGrid } from '@/components/ui/DataCard';
 import { DateRangeInput } from '@/components/ui/DateRangeInput';
 import { FilterBar } from '@/components/ui/FilterBar';
@@ -70,7 +71,9 @@ function OfficeOrderCard({ order, onClick }: { order: FilaPanellOficinaApi; onCl
           <DataCardField label="Tarifa">{order.tarifa ?? '—'}</DataCardField>
           <DataCardField label="Transportista">{order.transportista ?? '—'}</DataCardField>
           <DataCardField label="Total kg demanats">{formatDecimal(order.totalKg, 3)}</DataCardField>
-          <DataCardField label="Núm. bultos">{order.bultos ?? '—'}</DataCardField>
+          <DataCardField label="Núm. bultos">
+            <CaixesCell bultos={order.bultos} petites={order.caixesPetites} />
+          </DataCardField>
           <DataCardField label="Data comanda">{formatData(order.dataComanda, false)}</DataCardField>
           <DataCardField label="Data expedició">
             {order.dataExpedicio ? formatData(order.dataExpedicio, false) : '—'}
@@ -506,7 +509,7 @@ export default function OfficePage() {
                       {formatDecimal(order.totalKg, 3)}
                     </td>
                     <td className="hidden px-2 py-3 text-right text-gray-900 xl:table-cell">
-                      {order.bultos ?? '—'}
+                      <CaixesCell bultos={order.bultos} petites={order.caixesPetites} />
                     </td>
                     <td className="hidden px-2 py-3 text-center xl:table-cell">
                       <input

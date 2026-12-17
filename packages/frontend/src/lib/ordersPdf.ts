@@ -10,6 +10,7 @@ import type {
   PorcsSetmanaApi,
   TotalsPanellCompresApi,
 } from '@/lib/api';
+import { textCaixes } from '@/lib/caixes';
 import { ESTAT_LABELS } from '@/lib/comandaEstat';
 import { formatData } from '@/lib/dates';
 import { formatDecimal, formatNombre } from '@/lib/decimals';
@@ -205,12 +206,12 @@ const COLUMNES_COMANDES: ColumnaPdf[] = [
   { titol: 'Núm.', ample: 20, negreta: true },
   { titol: 'Client', ample: 42 },
   { titol: 'Origen', ample: 22 },
-  { titol: 'Tarifa', ample: 46 },
+  { titol: 'Tarifa', ample: 38 },
   { titol: 'Data comanda', ample: 21 },
   { titol: 'Data producció', ample: 27 },
   { titol: 'Data lliurament', ample: 21 },
   { titol: 'Transportista', ample: 30 },
-  { titol: 'Bultos', ample: 13, alineacio: 'right' },
+  { titol: 'Bultos', ample: 21, alineacio: 'right' },
   { titol: 'Estat', ample: 31 },
 ];
 
@@ -240,7 +241,7 @@ export function descarregarPdfLlistatComandes({
         comanda.datesProduccioLinies.map((data) => formatData(data, false)).join(', ') || '-',
         dataOGuio(comanda.dataLliurament),
         comanda.transportista?.nom ?? '-',
-        comanda.bultos !== null ? String(comanda.bultos) : '-',
+        textCaixes(comanda.bultos, comanda.caixesPetites, '-'),
         comanda.congelada ? `${estat} · Congelada` : estat,
       ];
     }),
@@ -255,16 +256,16 @@ const COLUMNES_OFICINA: ColumnaPdf[] = [
   { titol: 'Núm.', ample: 16, negreta: true },
   { titol: 'Client', ample: 30 },
   { titol: 'Població de destí', ample: 24 },
-  { titol: 'Tarifa', ample: 36 },
+  { titol: 'Tarifa', ample: 34 },
   { titol: 'Transportista', ample: 22 },
   { titol: 'Estat', ample: 18 },
   { titol: 'Data comanda', ample: 18 },
   { titol: 'Data expedició', ample: 18 },
   { titol: 'Data lliurament', ample: 18 },
   { titol: 'Total kg demanats', ample: 20, alineacio: 'right' },
-  { titol: 'Núm. bultos', ample: 13, alineacio: 'right' },
-  { titol: 'Obs. producció', ample: 20, alineacio: 'center' },
-  { titol: 'Obs. lliurament', ample: 20, alineacio: 'center' },
+  { titol: 'Núm. bultos', ample: 19, alineacio: 'right' },
+  { titol: 'Obs. producció', ample: 18, alineacio: 'center' },
+  { titol: 'Obs. lliurament', ample: 18, alineacio: 'center' },
 ];
 
 export function descarregarPdfPanellOficina({
@@ -296,7 +297,7 @@ export function descarregarPdfPanellOficina({
       dataOGuio(comanda.dataExpedicio),
       dataOGuio(comanda.dataLliurament),
       formatDecimal(comanda.totalKg, 3),
-      comanda.bultos !== null ? String(comanda.bultos) : '-',
+      textCaixes(comanda.bultos, comanda.caixesPetites, '-'),
       comanda.obsProduccio ? 'Sí' : '-',
       (comanda.obsLliurament ?? '').trim().length > 0 ? 'Sí' : '-',
     ]),
@@ -742,7 +743,8 @@ export async function descarregarPdfComandes({
       comanda.transportista && `Transportista: ${comanda.transportista.nom}`,
       comanda.dataLliurament && `Data lliurament: ${formatData(comanda.dataLliurament, false)}`,
       comanda.dataProduccio && `Data producció: ${formatData(comanda.dataProduccio, false)}`,
-      comanda.bultos !== null && `Bultos: ${comanda.bultos}`,
+      comanda.bultos !== null &&
+        `Bultos: ${textCaixes(comanda.bultos, comanda.caixesPetites, '-')}`,
     ].filter((linia): linia is string => Boolean(linia));
     if (liniesLliurament.length === 0) liniesLliurament.push('-');
 

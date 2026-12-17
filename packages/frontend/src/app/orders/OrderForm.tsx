@@ -1,6 +1,6 @@
 'use client';
 
-import { calcularDatesPerDefecte } from '@dpages/shared';
+import { calcularCaixes, calcularDatesPerDefecte } from '@dpages/shared';
 import { ChevronDown, ChevronUp, GripVertical, Plus } from 'lucide-react';
 import {
   forwardRef,
@@ -595,6 +595,14 @@ function LineFormCard({
   );
 }
 
+/** Punt 61: els dos camps de caixes d'una comanda sense càlcul automàtic. */
+function caixesInicials({ bultos, caixesPetites }: ComandaDetallApi) {
+  // Sense el tipus (comanda anterior al punt 61), els camps queden buits: no
+  // es pot saber si eren grans o petites.
+  if (bultos === null || caixesPetites === null) return { grans: '', petites: '' };
+  return { grans: String(bultos - caixesPetites), petites: String(caixesPetites) };
+}
+
 export type OrderFormHandle = {
   submit: () => void;
 };
@@ -710,7 +718,13 @@ export const OrderForm = forwardRef<
   const [dataExpedicio, setDataExpedicio] = useState(
     initialData?.dataExpedicio?.slice(0, 10) ?? datesInicials?.dataExpedicio ?? '',
   );
-  const [bultos, setBultos] = useState(initialData?.bultos ?? 1);
+  // Punt 61: caixes grans i petites, calculades soles amb els kg demanats
+  // fins que algú les corregeix a mà (o la comanda és anterior a aquest
+  // canvi). `caixesManuals` guarda el text dels dos camps; `null` = automàtic.
+  const [caixesManuals, setCaixesManuals] = useState<{ grans: string; petites: string } | null>(
+    initialData && !initialData.caixesAuto ? caixesInicials(initialData) : null,
+  );
+  const [caixesTouched, setCaixesTouched] = useState(false);
   const [adrecaLliurament, setAdrecaLliurament] = useState(initialData?.adrecaLliurament ?? '');
   const [obsProduccio, setObsProduccio] = useState(initialData?.obsProduccio ?? '');
   const [obsLliurament, setObsLliurament] = useState(initialData?.obsLliurament ?? '');
@@ -943,6 +957,24 @@ export const OrderForm = forwardRef<
 
   const totalOrderedWeightKg = lines.reduce((sum, line) => sum + Number(line.kgDemanats), 0);
 
+  const caixesCalculades = calcularCaixes(totalOrderedWeightKg);
+  const caixesVisibles = caixesManuals ?? {
+    grans: caixesCalculades ? String(caixesCalculades.grans) : '',
+    petites: caixesCalculades ? String(caixesCalculades.petites) : '',
+  };
+
+  function handleCaixesChange(camp: 'grans' | 'petites', value: string) {
+    setHeaderTouched(true);
+    setCaixesTouched(true);
+    setCaixesManuals({ ...caixesVisibles, [camp]: value.replace(/\D/g, '').slice(0, 4) });
+  }
+
+  function handleRecalcularCaixes() {
+    setHeaderTouched(true);
+    setCaixesTouched(true);
+    setCaixesManuals(null);
+  }
+
   // Regles 1-6, recalculades sencer cada render contra les 3 dates de
   // capçalera vigents (no comparant només la que s'acaba de tocar) — es
   // reflecteix en temps real als TextField/línies de sota via el prop
@@ -1142,7 +1174,11 @@ export const OrderForm = forwardRef<
           dataProduccio: dataProduccio ? `${dataProduccio}T00:00:00Z` : null,
           dataExpedicio: dataExpedicio ? `${dataExpedicio}T00:00:00Z` : null,
           dataLliurament: dataLliurament ? `${dataLliurament}T00:00:00Z` : null,
-          bultos,
+          caixes: !caixesTouched
+            ? null
+            : caixesManuals
+              ? { grans: Number(caixesManuals.grans), petites: Number(caixesManuals.petites) }
+              : 'auto',
           obsProduccio: obsProduccio || null,
           obsLliurament: obsLliurament || null,
           numWoo: numWoo.trim() || null,
@@ -1337,16 +1373,47 @@ export const OrderForm = forwardRef<
               setNumWoo(event.target.value);
             }}
           />
-          <TextField
-            label="Núm. bultos"
-            type="number"
-            disabled={isFrozen}
-            value={bultos ?? 0}
-            onChange={(event) => {
-              setHeaderTouched(true);
-              setBultos(Number(event.target.value));
-            }}
-          />
+          <div className="flex flex-col gap-1.5">
+            <div className="grid grid-cols-2 gap-3">
+              <TextField
+                label="Caixes grans"
+                inputMode="numeric"
+                placeholder="—"
+                disabled={isFrozen}
+                value={caixesVisibles.grans}
+                onChange={(event) => handleCaixesChange('grans', event.target.value)}
+              />
+              <TextField
+                label="Caixes petites"
+                inputMode="numeric"
+                placeholder="—"
+                disabled={isFrozen}
+                value={caixesVisibles.petites}
+                onChange={(event) => handleCaixesChange('petites', event.target.value)}
+              />
+            </div>
+            <p className="text-xs text-gray-500">
+              {caixesManuals === null
+                ? 'Calculades soles segons els kg demanats.'
+                : !caixesTouched &&
+                    initialData?.bultos != null &&
+                    initialData.caixesPetites === null
+                  ? `Comanda amb ${formatNombre(initialData.bultos)} ${initialData.bultos === 1 ? 'bulto' : 'bultos'}, sense indicar la mida.`
+                  : 'Posades a mà: no es recalculen.'}
+              {caixesManuals !== null && !isFrozen && (
+                <>
+                  {' '}
+                  <button
+                    type="button"
+                    onClick={handleRecalcularCaixes}
+                    className="font-medium text-ink underline"
+                  >
+                    Recalcular
+                  </button>
+                </>
+              )}
+            </p>
+          </div>
           <TextField
             label="Població de destí"
             disabled={isFrozen}

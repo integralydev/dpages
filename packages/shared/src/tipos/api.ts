@@ -302,6 +302,13 @@ export interface ComandaResumApi {
   dataExpedicio: string | null;
   dataLliurament: string | null;
   bultos: number | null;
+  /**
+   * Punt 61: quantes de les caixes de `bultos` són petites (la resta, grans).
+   * `null` = no se sap el tipus (comandes anteriors al punt 61).
+   */
+  caixesPetites: number | null;
+  /** Punt 61: les caixes es recalculen soles quan canvien les línies. */
+  caixesAuto: boolean;
   totalLinies: number;
   totalKg: string;
   totalEur: string;
@@ -438,6 +445,13 @@ export interface ComandaDetallApi {
   dataExpedicio: string | null;
   dataLliurament: string | null;
   bultos: number | null;
+  /**
+   * Punt 61: quantes de les caixes de `bultos` són petites (la resta, grans).
+   * `null` = no se sap el tipus (comandes anteriors al punt 61).
+   */
+  caixesPetites: number | null;
+  /** Punt 61: les caixes es recalculen soles quan canvien les línies. */
+  caixesAuto: boolean;
   obsProduccio: string | null;
   obsLliurament: string | null;
   totalKg: string;
@@ -655,6 +669,11 @@ export interface FilaPanellOficinaApi {
   dataExpedicio: string | null;
   dataLliurament: string | null;
   bultos: number | null;
+  /**
+   * Punt 61: quantes de les caixes de `bultos` són petites (la resta, grans).
+   * `null` = no se sap el tipus (comandes anteriors al punt 61).
+   */
+  caixesPetites: number | null;
   linies: number;
   totalKg: string;
   totalEur: string;
@@ -1003,3 +1022,9 @@ export interface UsuariCreatRespostaApi {
   usuari: UsuariApi;
   linkEstabliment: string;
 }
+
+/**
+ * Punt 61: camp `caixes` de `PATCH /comandes/:id`. `'auto'` = tornar al càlcul
+ * automàtic; un objecte = corregides a mà (deixen de recalcular-se).
+ */
+export type CaixesEdicioApi = 'auto' | { grans: number; petites: number };

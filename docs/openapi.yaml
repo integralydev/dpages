@@ -2102,6 +2102,13 @@ components:
         dataExpedicio: { type: string, format: date-time, nullable: true }
         dataLliurament: { type: string, format: date-time, nullable: true }
         bultos: { type: integer, nullable: true }
+        caixesPetites:
+          type: integer
+          nullable: true
+          description: Punt 61. Cuántas de las cajas de bultos son pequeñas; null = no se sabe.
+        caixesAuto:
+          type: boolean
+          description: Punt 61. Las cajas se recalculan solas con los kg pedidos.
         totalLinies: { type: integer }
         totalKg: { type: string }
         totalEur: { type: string }
@@ -2233,6 +2240,13 @@ components:
         dataExpedicio: { type: string, format: date-time, nullable: true }
         dataLliurament: { type: string, format: date-time, nullable: true }
         bultos: { type: integer, nullable: true }
+        caixesPetites:
+          type: integer
+          nullable: true
+          description: Punt 61. Cuántas de las cajas de bultos son pequeñas; null = no se sabe.
+        caixesAuto:
+          type: boolean
+          description: Punt 61. Las cajas se recalculan solas con los kg pedidos.
         obsProduccio: { type: string, nullable: true }
         obsLliurament: { type: string, nullable: true }
         totalKg: { type: string }
@@ -2340,6 +2354,17 @@ components:
         dataExpedicio: { type: string, format: date-time, nullable: true }
         dataLliurament: { type: string, format: date-time, nullable: true }
         bultos: { type: integer, nullable: true }
+        caixes:
+          description: >-
+            Punt 61. "auto" = volver al cálculo automático; un objeto = fijadas
+            a mano. Manda sobre bultos.
+          oneOf:
+            - { type: string, enum: [auto] }
+            - type: object
+              required: [grans, petites]
+              properties:
+                grans: { type: integer, minimum: 0, maximum: 9999 }
+                petites: { type: integer, minimum: 0, maximum: 9999 }
         obsProduccio: { type: string, nullable: true }
         obsLliurament: { type: string, nullable: true }
         estat:
@@ -2380,6 +2405,10 @@ components:
           type: integer
           nullable: true
           description: Capa 35.
+        caixesPetites:
+          type: integer
+          nullable: true
+          description: Punt 61. Cuántas de las cajas de bultos son pequeñas; null = no se sabe.
         linies: { type: integer }
         totalKg: { type: string }
         totalEur: { type: string }

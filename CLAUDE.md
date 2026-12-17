@@ -134,6 +134,14 @@ están documentadas ahí mismo y en el agente `woocommerce-integration`.
   visible en la pantalla de pedidos (filtro de estado incluido). Única
   excepción: en el Panel Oficina aparece si se filtra explícitamente por
   `estat=cancellada` (nunca con "Tots").
+- Cajas (punt 61, confirmado por el cliente el 17/12/2026): se calculan solas
+  con los kg **pedidos** (no cambian al confirmar los enviados). Una grande
+  cada 20 kg; el resto, en una pequeña si es menos de 8 kg y en otra grande
+  si no (`calcularCaixes`, en `packages/shared`). `comanda.bultos` es el
+  total, `caixes_petites` cuántas son pequeñas (NULL = no se sabe) y
+  `caixes_auto` si se recalculan. Corregidas a mano, se quedan así hasta
+  pulsar «Recalcular». Sólo pedidos nuevos: los anteriores conservan el
+  número que puso oficina.
 - Tipo de cliente (punt 35, 18/11/2026): `client.tipus` = `fix` o `esporadic`
   (por defecto `esporadic`); se edita desde el listado de clientes y filtra
   Comandes (`?tipusClient=`). Valores en `TIPUS_CLIENT` (`packages/shared`)
