@@ -1742,6 +1742,72 @@ paths:
               schema: { $ref: '#/components/schemas/Usuari' }
         '403': { $ref: '#/components/responses/SensePermis' }
 
+  /api/v1/porcs-setmana:
+    get:
+      summary: Porcs decididos por semana (punt 70)
+      parameters:
+        - { name: dataDes, in: query, schema: { type: string, format: date } }
+        - { name: dataFins, in: query, schema: { type: string, format: date } }
+        - { name: pagina, in: query, schema: { type: integer } }
+        - { name: mida, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: Semanas, de la más reciente a la más antigua.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dades: { type: array, items: { $ref: '#/components/schemas/PorcsSetmana' } }
+                  paginacio: { $ref: '#/components/schemas/Paginacio' }
+        '400': { description: Fecha no válida }
+        '403': { description: Sin el módulo panell-produccio }
+
+  /api/v1/porcs-setmana/{setmana}:
+    parameters:
+      - name: setmana
+        in: path
+        required: true
+        description: Lunes de la semana.
+        schema: { type: string, format: date }
+    put:
+      summary: Guarda los porcs de una semana
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [porcs]
+              properties:
+                porcs: { type: integer, minimum: 1, maximum: 9999 }
+                porcsActuals:
+                  type: integer
+                  nullable: true
+                  description: Valor guardado que veía el usuario; null si no había.
+      responses:
+        '200':
+          description: Semana guardada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PorcsSetmana' }
+        '400': { description: Semana o número no válidos }
+        '403': { description: Sin el módulo panell-produccio }
+        '409': { description: El valor guardado ya no es porcsActuals }
+    delete:
+      summary: Elimina los porcs de una semana
+      parameters:
+        - name: porcsActuals
+          in: query
+          required: true
+          description: Valor guardado que veía el usuario.
+          schema: { type: integer }
+      responses:
+        '204': { description: Eliminada }
+        '403': { description: Sin el módulo panell-produccio }
+        '404': { description: La semana no tiene porcs guardados }
+        '409': { description: El valor guardado ya no es porcsActuals }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2036,6 +2102,13 @@ components:
         dataExpedicio: { type: string, format: date-time, nullable: true }
         dataLliurament: { type: string, format: date-time, nullable: true }
         bultos: { type: integer, nullable: true }
+        caixesPetites:
+          type: integer
+          nullable: true
+          description: Punt 61. Cuántas de las cajas de bultos son pequeñas; null = no se sabe.
+        caixesAuto:
+          type: boolean
+          description: Punt 61. Las cajas se recalculan solas con los kg pedidos.
         totalLinies: { type: integer }
         totalKg: { type: string }
         totalEur: { type: string }
@@ -2167,6 +2240,13 @@ components:
         dataExpedicio: { type: string, format: date-time, nullable: true }
         dataLliurament: { type: string, format: date-time, nullable: true }
         bultos: { type: integer, nullable: true }
+        caixesPetites:
+          type: integer
+          nullable: true
+          description: Punt 61. Cuántas de las cajas de bultos son pequeñas; null = no se sabe.
+        caixesAuto:
+          type: boolean
+          description: Punt 61. Las cajas se recalculan solas con los kg pedidos.
         obsProduccio: { type: string, nullable: true }
         obsLliurament: { type: string, nullable: true }
         totalKg: { type: string }
@@ -2274,6 +2354,17 @@ components:
         dataExpedicio: { type: string, format: date-time, nullable: true }
         dataLliurament: { type: string, format: date-time, nullable: true }
         bultos: { type: integer, nullable: true }
+        caixes:
+          description: >-
+            Punt 61. "auto" = volver al cálculo automático; un objeto = fijadas
+            a mano. Manda sobre bultos.
+          oneOf:
+            - { type: string, enum: [auto] }
+            - type: object
+              required: [grans, petites]
+              properties:
+                grans: { type: integer, minimum: 0, maximum: 9999 }
+                petites: { type: integer, minimum: 0, maximum: 9999 }
         obsProduccio: { type: string, nullable: true }
         obsLliurament: { type: string, nullable: true }
         estat:
@@ -2314,6 +2405,10 @@ components:
           type: integer
           nullable: true
           description: Capa 35.
+        caixesPetites:
+          type: integer
+          nullable: true
+          description: Punt 61. Cuántas de las cajas de bultos son pequeñas; null = no se sabe.
         linies: { type: integer }
         totalKg: { type: string }
         totalEur: { type: string }
@@ -2472,6 +2567,14 @@ components:
         nom: { type: string }
         actiu: { type: boolean, default: true }
 
+    PorcsSetmana:
+      type: object
+      properties:
+        setmana: { type: string, format: date }
+        porcs: { type: integer }
+        desatPer: { type: string, nullable: true }
+        desatEl: { type: string, format: date-time }
+
     PanellProduccioFila:
       type: object
       description: >-
@@ -2515,20 +2618,18 @@ components:
             totalKgAElaborar: { type: string }
             totalKgMagro: { type: string }
             diferencia: { type: string }
-            kgJamon:
-              type: string
+            rendimentMagre:
+              type: array
               description: >-
-                Capa 24. Rendimiento fijo por cerdo confirmado por
-                Francesc (12 kg/cerdo) — constante de negocio, NO
-                calculada desde Rendiments Porcs: constante × nombrePorcs.
-                Nunca null (nombrePorcs ya es obligatorio en este
-                endpoint).
-            kgRecortes:
-              type: string
-              description: Igual que kgJamon — 6 kg/cerdo (Francesc).
-            kgPaletillas:
-              type: string
-              description: Igual que kgJamon — 7 kg/cerdo (Francesc).
+                Punt 67. Magro que dan los cerdos, por agrupación de
+                producción, desde los rendimientos MAGRE de Rendiments Porcs
+                (unitatsPerPorc × kgPerUnitat × nombrePorcs). totalKgMagro es
+                la suma. Sustituye a kgJamon/kgRecortes/kgPaletillas.
+              items:
+                type: object
+                properties:
+                  agrupacioProduccio: { type: string }
+                  kg: { type: string }
             canals:
               type: object
               description: >-

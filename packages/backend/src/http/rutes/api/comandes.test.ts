@@ -3053,6 +3053,178 @@ describe('API negoci — /comandes (Postgres real, esquema aislado)', () => {
     });
   });
 
+  describe('punt 61 — caixes automàtiques', () => {
+    async function crear(fastify: ReturnType<typeof construirServidor>, kg: string) {
+      const res = await fastify.inject({
+        method: 'POST',
+        url: '/api/v1/comandes',
+        payload: {
+          dataComanda: '2026-08-01',
+          dataLliurament: '2026-08-30T00:00:00Z',
+          origen: 'manual',
+          clientId,
+          linies: [{ producteId: producteAMidaId, unitatsDemanades: 1, kgDemanats: kg }],
+        },
+      });
+      expect(res.statusCode).toBe(201);
+      return cuerpoJson<ComandaDetallApi>(res);
+    }
+    async function patch(
+      fastify: ReturnType<typeof construirServidor>,
+      ruta: string,
+      payload: Record<string, unknown>,
+    ) {
+      return fastify.inject({ method: 'PATCH', url: `/api/v1/comandes/${ruta}`, payload });
+    }
+
+    it('es calculen en crear i es recalculen en editar, afegir i eliminar línies', async () => {
+      const fastify = construirServidor();
+      const comanda = await crear(fastify, '22.000');
+      expect(comanda).toMatchObject({ bultos: 2, caixesPetites: 1, caixesAuto: true });
+
+      const editada = await patch(fastify, `${comanda.id}/linies/${comanda.linies[0]!.id}`, {
+        kgDemanats: '7.500',
+      });
+      expect(cuerpoJson<ComandaDetallApi>(editada)).toMatchObject({ bultos: 1, caixesPetites: 1 });
+
+      // 7,5 + 10 × 1,25 = 20 kg justos: una de gran.
+      const afegida = cuerpoJson<ComandaDetallApi>(
+        await fastify.inject({
+          method: 'POST',
+          url: `/api/v1/comandes/${comanda.id}/linies`,
+          payload: { producteId: producteFitxaId, unitatsDemanades: 10 },
+        }),
+      );
+      expect(afegida).toMatchObject({ totalKg: '20.000', bultos: 1, caixesPetites: 0 });
+
+      const nova = afegida.linies.find((l) => l.producte?.id === producteFitxaId)!;
+      await fastify.inject({
+        method: 'DELETE',
+        url: `/api/v1/comandes/${comanda.id}/linies/${nova.id}`,
+      });
+      const final = cuerpoJson<ComandaDetallApi>(
+        await fastify.inject({ method: 'GET', url: `/api/v1/comandes/${comanda.id}` }),
+      );
+      expect(final).toMatchObject({ bultos: 1, caixesPetites: 1, caixesAuto: true });
+      await fastify.close();
+    });
+
+    it('corregides a mà no es recalculen, fins que es demana', async () => {
+      const fastify = construirServidor();
+      const comanda = await crear(fastify, '22.000');
+      const manual = await patch(fastify, `${comanda.id}`, { caixes: { grans: 3, petites: 2 } });
+      expect(cuerpoJson<ComandaDetallApi>(manual)).toMatchObject({
+        bultos: 5,
+        caixesPetites: 2,
+        caixesAuto: false,
+      });
+
+      const editada = await patch(fastify, `${comanda.id}/linies/${comanda.linies[0]!.id}`, {
+        kgDemanats: '28.000',
+      });
+      expect(cuerpoJson<ComandaDetallApi>(editada)).toMatchObject({ bultos: 5, caixesPetites: 2 });
+
+      const auto = await patch(fastify, `${comanda.id}`, { caixes: 'auto' });
+      expect(cuerpoJson<ComandaDetallApi>(auto)).toMatchObject({
+        bultos: 2,
+        caixesPetites: 0,
+        caixesAuto: true,
+      });
+
+      // Una pestanya amb el frontend anterior envia sempre `bultos: 1`: no
+      // trepitja les caixes calculades soles.
+      const antic = await patch(fastify, `${comanda.id}`, { bultos: 1 });
+      expect(cuerpoJson<ComandaDetallApi>(antic)).toMatchObject({
+        bultos: 2,
+        caixesPetites: 0,
+        caixesAuto: true,
+      });
+
+      // Posades a mà, un total diferent sense la mida sí que mana.
+      await patch(fastify, `${comanda.id}`, { caixes: { grans: 3, petites: 2 } });
+      const total = await patch(fastify, `${comanda.id}`, { bultos: 4 });
+      expect(cuerpoJson<ComandaDetallApi>(total)).toMatchObject({
+        bultos: 4,
+        caixesPetites: null,
+        caixesAuto: false,
+      });
+      await fastify.close();
+    });
+
+    it('una comanda anterior no canvia en editar-ne les línies', async () => {
+      const fastify = construirServidor();
+      const comanda = await crear(fastify, '22.000');
+      await entorn.poolTest.query(
+        `UPDATE comanda SET bultos = 1, caixes_petites = NULL, caixes_auto = false WHERE id_seq = $1`,
+        [comanda.id],
+      );
+      const editada = await patch(fastify, `${comanda.id}/linies/${comanda.linies[0]!.id}`, {
+        kgDemanats: '50.000',
+      });
+      expect(cuerpoJson<ComandaDetallApi>(editada)).toMatchObject({
+        bultos: 1,
+        caixesPetites: null,
+        caixesAuto: false,
+      });
+      await fastify.close();
+    });
+
+    it('confirmar kg enviats diferents no les canvia (compten els demanats)', async () => {
+      const fastify = construirServidor();
+      const comanda = await crear(fastify, '22.000');
+      const liniaId = comanda.linies[0]!.id;
+      const res = await fastify.inject({
+        method: 'PATCH',
+        url: `/api/v1/comandes/${comanda.id}/linies/${liniaId}/lliurament`,
+        payload: { unitatsLliurades: 1, kgLliurats: '5.000', confirmat: true },
+      });
+      expect(res.statusCode).toBe(200);
+      const final = cuerpoJson<ComandaDetallApi>(
+        await fastify.inject({ method: 'GET', url: `/api/v1/comandes/${comanda.id}` }),
+      );
+      expect(final.linies[0]!.kgLliurats).toBe('5.000');
+      expect(final).toMatchObject({ bultos: 2, caixesPetites: 1 });
+      await fastify.close();
+    });
+
+    it('línies afegides alhora: cap error i el total de caixes és el final', async () => {
+      const fastify = construirServidor();
+      const comanda = await crear(fastify, '5.000');
+      const respostes = await Promise.all(
+        Array.from({ length: 8 }, () =>
+          fastify.inject({
+            method: 'POST',
+            url: `/api/v1/comandes/${comanda.id}/linies`,
+            payload: { producteId: producteAMidaId, unitatsDemanades: 1, kgDemanats: '5.000' },
+          }),
+        ),
+      );
+      expect(respostes.map((r) => r.statusCode)).toEqual(Array(8).fill(201));
+      const final = cuerpoJson<ComandaDetallApi>(
+        await fastify.inject({ method: 'GET', url: `/api/v1/comandes/${comanda.id}` }),
+      );
+      // 9 × 5 = 45 kg.
+      expect(final).toMatchObject({ totalKg: '45.000', bultos: 3, caixesPetites: 1 });
+      await fastify.close();
+    });
+
+    it('rebutja caixes no vàlides amb 400', async () => {
+      const fastify = construirServidor();
+      const comanda = await crear(fastify, '5.000');
+      for (const caixes of [
+        null,
+        'manual',
+        { grans: 1 },
+        { grans: -1, petites: 0 },
+        { grans: 1.5, petites: 0 },
+        { grans: 10000, petites: 0 },
+      ]) {
+        expect((await patch(fastify, `${comanda.id}`, { caixes })).statusCode).toBe(400);
+      }
+      await fastify.close();
+    });
+  });
+
   describe('tasca 17 — POST /comandes/duplicar', () => {
     const avui = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' }).format(new Date());
     // Punt 38: producció el dilluns següent (avui si és dilluns), expedició l'endemà.
@@ -3124,7 +3296,10 @@ describe('API negoci — /comandes (Postgres real, esquema aislado)', () => {
         dataProduccio: `${datesAvui.dataProduccio}T00:00:00Z`,
         dataExpedicio: `${datesAvui.dataExpedicio}T00:00:00Z`,
         dataLliurament: null,
-        bultos: null,
+        // Punt 61: no es copien les 3 de l'original, es calculen (4,9 kg).
+        bultos: 1,
+        caixesPetites: 1,
+        caixesAuto: true,
         congelada: false,
       });
       expect(copia.linies.map((l) => l.producte?.id)).toEqual([producteFitxaId, producteAMidaId]);

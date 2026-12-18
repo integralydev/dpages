@@ -80,27 +80,6 @@ function esAgrupacioRendimentValida(valor: unknown): valor is AgrupacioRendiment
 }
 
 /**
- * Rendimiento fijo por cerdo, confirmado por el cliente: de 1 cerdo salen
- * 12Kg de jamón, 6Kg de recortes, y 7Kg de paletillas — de media. Valores
- * fijos, NO calculados desde `rendiments_porcs` (no hay artículos de
- * catálogo individuales para "jamón"/"recortes"/"paletillas" con esos
- * rendimientos cargados) — pendiente de exponer como configuración si
- * cambian en el futuro.
- *
- * ADVERTENCIA — NO reconectar esto a `rendiments_porcs` (PERNIL/RETALLS
- * 1RA+2NA/ESPATLLA) bajo ningún concepto: ya se intentó, asumiendo que el
- * desajuste contra `totalKgMagro` era un bug, y el cliente confirmó
- * explícitamente que NO lo es. Estas 3 tasas son una decisión de negocio
- * fija e independiente, sin relación con `rendiments_porcs` (esa tabla es
- * para el cálculo de Rendiment/Diferència de las FILAS KG/PAQ de la tabla
- * principal — un concepto distinto). Ejemplo real: con 1 cerdo, Total Kg
- * Magre = 25.000 (12+6+7), NO 30.000.
- */
-const KG_JAMON_PER_CERDO = 12;
-const KG_RECORTES_PER_CERDO = 6;
-const KG_PALETILLAS_PER_CERDO = 7;
-
-/**
  * Condicions de GET /panells/obrador, compartides amb l'acció massiva
  * POST /panells/obrador/marcar-fets (treball.ts, tasca 26): així "marcar
  * totes com a fetes" afecta exactament les línies que es veuen amb els
@@ -548,6 +527,7 @@ export function registrarRutesPanells(fastify: FastifyInstance): void {
         data_expedicio: Date | null;
         data_lliurament: Date | null;
         bultos: number | null;
+        caixes_petites: number | null;
         linies: string;
         total_kg: string;
         total_eur: string;
@@ -558,7 +538,7 @@ export function registrarRutesPanells(fastify: FastifyInstance): void {
       }>(
         `SELECT c.id_seq, c.num, c.num_woo, cl.nom AS client_nom, c.poblacio_desti, t.nom AS tarifa_nom,
               tr.nom AS transportista_nom, c.estat, c.data_comanda, c.data_expedicio,
-              c.data_lliurament, c.bultos, COALESCE(agg.linies, 0) AS linies,
+              c.data_lliurament, c.bultos, c.caixes_petites, COALESCE(agg.linies, 0) AS linies,
               COALESCE(agg.total_kg, 0)::numeric(14,3) AS total_kg,
               COALESCE(agg.total_eur, 0)::numeric(14,2) AS total_eur,
               (
@@ -590,6 +570,7 @@ export function registrarRutesPanells(fastify: FastifyInstance): void {
         dataExpedicio: formatearDataApi(f.data_expedicio),
         dataLliurament: formatearDataApi(f.data_lliurament),
         bultos: f.bultos,
+        caixesPetites: f.caixes_petites,
         linies: Number(f.linies),
         totalKg: f.total_kg,
         totalEur: f.total_eur,
@@ -1312,11 +1293,8 @@ export function registrarRutesPanells(fastify: FastifyInstance): void {
           }
         } else {
           // MAGRE: no hay cálculo por fila (rendiment/diferencia quedan
-          // null) — a diferencia de KG, acá `rendiments_porcs` no alimenta
-          // ningún total de cabecera. "Total Kg Magre" (totals.totalKgMagro)
-          // es la suma de kgJamon/kgRecortes/kgPaletillas, 3 tasas FIJAS de
-          // negocio — ver el comentario junto a esas constantes, más arriba
-          // (NO reconectar esto a rendiments_porcs).
+          // null): el magro disponible se compara en conjunto, en
+          // "Total Kg Magre" (`rendimentMagre`, más abajo).
           //
           // ADVERTENCIA — "Total Kg a elaborar" (la tarjeta que se compara
           // contra "Total Kg Magre"/"Diferència") suma EXCLUSIVAMENTE MAGRE,
@@ -1344,27 +1322,36 @@ export function registrarRutesPanells(fastify: FastifyInstance): void {
 
       const dades = dadesCompletes.slice(offset, offset + mida);
 
-      // Rendimiento fijo por cerdo (ver constantes arriba). nombrePorcs ya
-      // está validado como obligatorio y > 0 más arriba en el handler, así
-      // que estos tres campos siempre traen un valor.
-      //
-      // ADVERTENCIA — totalKgMagro es la suma directa de estas 3 tasas
-      // fijas, NO un acumulado desde rendiments_porcs (ver comentario junto
-      // a las constantes: ya se intentó conectarlo y se revirtió). Con
-      // nombrePorcs=1: 12+6+7=25.000.
-      const kgJamonNum = KG_JAMON_PER_CERDO * nombrePorcs;
-      const kgRecortesNum = KG_RECORTES_PER_CERDO * nombrePorcs;
-      const kgPaletillasNum = KG_PALETILLAS_PER_CERDO * nombrePorcs;
-      const totalKgMagroNum = kgJamonNum + kgRecortesNum + kgPaletillasNum;
+      // Punt 67 (confirmado por el cliente el 17/12/2026): el magro que dan
+      // los cerdos sale de Rendiments Porcs, una cifra por agrupación. Antes
+      // eran tres tasas fijas (12 + 6 + 7 = 25 kg por cerdo) que el propio
+      // cliente había pedido no conectar a esa tabla; ahora quiere que sí.
+      // Query aparte de `filas`: aquélla sólo trae agrupaciones con demanda,
+      // y el magro disponible no depende de los pedidos ni de los filtros.
+      const magrePerPorc = await pool.query<{ agrupacio_produccio: string; kg: string }>(
+        `SELECT rp.agrupacio_produccio,
+                SUM(rp.unitats_per_porc * rp.kg_per_unitat) AS kg
+         FROM rendiments_porcs rp
+         JOIN categoria_producte cat ON cat.id = rp.categoria_id
+         WHERE cat.agrupacio_rendiment = 'MAGRE' AND cat.elaborat_porc = true
+         GROUP BY rp.agrupacio_produccio
+         ORDER BY rp.agrupacio_produccio ASC`,
+      );
+      const rendimentMagre = magrePerPorc.rows.map((f) => ({
+        agrupacioProduccio: f.agrupacio_produccio,
+        kgNum: Number(f.kg) * nombrePorcs,
+      }));
+      const totalKgMagroNum = rendimentMagre.reduce((acc, f) => acc + f.kgNum, 0);
 
       return {
         totals: {
           totalKgAElaborar: totalKgAElaborarNum.toFixed(3),
           totalKgMagro: totalKgMagroNum.toFixed(3),
           diferencia: (totalKgMagroNum - totalKgAElaborarNum).toFixed(3),
-          kgJamon: kgJamonNum.toFixed(3),
-          kgRecortes: kgRecortesNum.toFixed(3),
-          kgPaletillas: kgPaletillasNum.toFixed(3),
+          rendimentMagre: rendimentMagre.map((f) => ({
+            agrupacioProduccio: f.agrupacioProduccio,
+            kg: f.kgNum.toFixed(3),
+          })),
           canals: totalsCanals,
           mitgesCanals: totalsMitgesCanals,
         },

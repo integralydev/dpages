@@ -134,6 +134,14 @@ están documentadas ahí mismo y en el agente `woocommerce-integration`.
   visible en la pantalla de pedidos (filtro de estado incluido). Única
   excepción: en el Panel Oficina aparece si se filtra explícitamente por
   `estat=cancellada` (nunca con "Tots").
+- Cajas (punt 61, confirmado por el cliente el 17/12/2026): se calculan solas
+  con los kg **pedidos** (no cambian al confirmar los enviados). Una grande
+  cada 20 kg; el resto, en una pequeña si es menos de 8 kg y en otra grande
+  si no (`calcularCaixes`, en `packages/shared`). `comanda.bultos` es el
+  total, `caixes_petites` cuántas son pequeñas (NULL = no se sabe) y
+  `caixes_auto` si se recalculan. Corregidas a mano, se quedan así hasta
+  pulsar «Recalcular». Sólo pedidos nuevos: los anteriores conservan el
+  número que puso oficina.
 - Tipo de cliente (punt 35, 18/11/2026): `client.tipus` = `fix` o `esporadic`
   (por defecto `esporadic`); se edita desde el listado de clientes y filtra
   Comandes (`?tipusClient=`). Valores en `TIPUS_CLIENT` (`packages/shared`)
@@ -154,8 +162,9 @@ están documentadas ahí mismo y en el agente `woocommerce-integration`.
   «Revisat». Si el email no es de nadie, por NIF normalizado. Sólo al
   vincular el pedido por primera vez: los ciclos del sync no lo repiten.
 - Cinco paneles: oficina, obrador, empaquetado, compres, producció/planificació.
-  **Sólo empaquetado y compres editan**; los otros tres son de sólo lectura con
-  filtros y subtotales. El Panell de Compres (tarea 41 del Excel del cliente,
+  **Sólo empaquetado y compres editan** líneas; los otros tres son de sólo
+  lectura con filtros y subtotales (Producció guarda además los porcs de cada
+  semana, punt 70). El Panell de Compres (tarea 41 del Excel del cliente,
   11/11/2026) es la misma información que Empaquetat — mismos filtros, mismas
   líneas, misma edición de unidades y kilos enviados, misma regla de doble
   confirmación — pero acumulada por cliente, con el detalle de sus líneas al
@@ -167,6 +176,16 @@ están documentadas ahí mismo y en el agente `woocommerce-integration`.
   por fecha de producción de la línea (rango); los PDF no llevan el código
   del cliente y cada línea lleva el número de la web (el interno si el
   pedido no es web).
+- Panell Producció, magro (punt 67, confirmado por el cliente el
+  17/12/2026): «Total Kg Magre» sale de Rendiments Porcs — suma de los
+  rendimientos de tipo `MAGRE` (pernil, espatlla, retalls 1ra y 2na),
+  unidades × kg × cerdos, con una casilla por pieza. Sustituye las tasas
+  fijas de 25 kg por cerdo que el cliente había confirmado antes.
+- Panell Producció, porcs por semana (punt 70, 17/12/2026): «Guardar»
+  registra los porcs decididos para una semana (tabla `porcs_setmana`, una
+  fila por lunes) y `/production/historic` los lista y los imprime en PDF,
+  para trazabilidad e inspecciones. Cambiar el número del panel nunca guarda.
+  Al corregir una semana queda sólo el último valor, con quién y cuándo.
 - Panell Producció, filas PAQ (punt 69, 09/12/2026): «Unitats Comanda» va en
   unidades = paquetes pedidos × `rendiments_porcs.unitats_per_paquet`
   (GALTES y PEUS, 2; el resto, 1), editable en Rendiments Porcs — el «×2» no

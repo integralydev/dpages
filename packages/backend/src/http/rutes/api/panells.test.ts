@@ -510,12 +510,13 @@ describe('API negoci — /panells (Postgres real, esquema aislado)', () => {
         },
       });
       const comandaCreada = cuerpoJson<ComandaDetallApi>(creada);
-      expect(comandaCreada.bultos).toBeNull();
+      // Punt 61: calculat sol a partir dels kg demanats.
+      expect(comandaCreada.bultos).toBe(1);
 
       await fastify.inject({
         method: 'PATCH',
         url: `/api/v1/comandes/${comandaCreada.id}`,
-        payload: { bultos: 5 },
+        payload: { caixes: { grans: 3, petites: 2 } },
       });
 
       const cuerpo = cuerpoJson<PanellOficinaApi>(
@@ -523,6 +524,7 @@ describe('API negoci — /panells (Postgres real, esquema aislado)', () => {
       );
       const fila = cuerpo.dades.find((f) => f.comandaId === comandaCreada.id);
       expect(fila?.bultos).toBe(5);
+      expect(fila?.caixesPetites).toBe(2);
 
       await fastify.close();
     });

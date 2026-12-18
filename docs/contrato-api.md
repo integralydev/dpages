@@ -777,6 +777,8 @@ VALIDACIO`; un id inexistente no coincide con nada (no es error).
       "dataExpedicio": "2026-08-17T00:00:00Z",
       "dataLliurament": "2026-08-18T00:00:00Z",
       "bultos": 3,
+      "caixesPetites": 1,
+      "caixesAuto": true,
       "totalLinies": 8,
       "totalKg": "24.500",
       "totalEur": "312.40",
@@ -866,6 +868,8 @@ VALIDACIO`; un id inexistente no coincide con nada (no es error).
   "dataExpedicio": "2026-08-17T00:00:00Z",
   "dataLliurament": "2026-08-18T00:00:00Z",
   "bultos": 3,
+  "caixesPetites": 1,
+  "caixesAuto": true,
   "obsProduccio": "Tallar més gruixut",
   "obsLliurament": "Entregar pels matins",
   "totalKg": "24.500",
@@ -1128,14 +1132,31 @@ repetidos cuentan una vez). Respuesta `201`:
 > - Se copian cliente, tarifa, transportista, población, dirección y
 >   observaciones de cabecera; de las líneas, producto, unidades, kg (sólo
 >   en artículos a medida) y observaciones de producción y empaquetado.
-> - No se copia nada de empaquetado (unidades/kg enviados, confirmación,
->   bultos) ni la congelación.
+> - No se copia nada de empaquetado (unidades/kg enviados, confirmación) ni
+>   la congelación. Las cajas se calculan de nuevo (punt 61).
 > - Precio y peso de ficha se resuelven de nuevo como en `POST /comandes`
 >   (tarifa y ficha actuales); un precio sin resolver registra la misma
 >   incidencia `sense_preu`.
 > - Una comanda de WooCommerce se duplica con origen `manual` (tarea 11).
 >   Sus líneas sin artículo resuelto no se copian (`liniesOmeses`).
 > - Todo o nada: si algún id no existe, `400 VALIDACIO` y no se crea ninguna.
+
+> **Cajas (punt 61, 17/12/2026).** `bultos` es el total de cajas,
+> `caixesPetites` cuántas de ellas son pequeñas (el resto, grandes; `null` =
+> no se sabe, pedidos anteriores) y `caixesAuto` si se recalculan solas.
+>
+> - Todo pedido nuevo (manual, duplicado o web) nace con `caixesAuto: true`:
+>   se calculan con los kg **pedidos** de las líneas activas
+>   (`calcularCaixes`, en `@dpages/shared`) y se recalculan al crear, editar o
+>   borrar una línea y con cada sincronización que las cambie. Sin ningún
+>   peso conocido, `bultos` y `caixesPetites` son `null`.
+> - `PATCH /comandes/:id` acepta `caixes`: `{ "grans": 1, "petites": 1 }`
+>   (enteros de 0 a 9999, siempre los dos) las fija a mano y pone
+>   `caixesAuto: false`; `"auto"` las recalcula y vuelve a `true`.
+> - `bultos` sigue admitido en ese `PATCH`, sólo por las pestañas abiertas
+>   con el frontend anterior: con `caixesAuto: true` se ignora; con `false`,
+>   un valor distinto al guardado quita el tipo (`caixesPetites: null`) y el
+>   mismo valor no cambia nada. Si vienen los dos, manda `caixes`.
 
 **`DELETE /comandes/:id`** (tarea 14, 03/10/2026) — elimina una comanda que
 no tiene nada generado. Borrado físico: sus líneas e incidencias se borran
@@ -1356,6 +1377,7 @@ Filtros: `?dataExpedicioDes=&dataExpedicioFins=&dataComandaDes=&dataComandaFins=
       "dataExpedicio": "2026-08-17T00:00:00Z",
       "dataLliurament": "2026-08-18T00:00:00Z",
       "bultos": 3,
+      "caixesPetites": 1,
       "linies": 8,
       "totalKg": "24.500",
       "totalEur": "312.40",
@@ -1370,7 +1392,8 @@ Filtros: `?dataExpedicioDes=&dataExpedicioFins=&dataComandaDes=&dataComandaFins=
 ```
 
 > **`bultos` (capa 35)** — sin novedad más allá de exponerlo: es
-> `comanda.bultos` tal cual, editable vía `PATCH /comandes/:id`.
+> `comanda.bultos` tal cual. Desde el punt 61 se calcula solo; ver
+> «Cajas» en la sección 4.5.
 >
 > **`obsProduccio` (capa 35) — BREAKING, cambió de tipo.** Antes era el
 > texto de `comanda.obsProduccio` (`string | null`); ahora es un booleano
@@ -1963,11 +1986,14 @@ Filtros: `?nombrePorcs=5&agrupacioRendiment=KG&producte=Llom fresc de porc&dataD
 {
   "totals": {
     "totalKgAElaborar": "0.000",
-    "totalKgMagro": "0.000",
-    "diferencia": "0.000",
-    "kgJamon": "60.000",
-    "kgRecortes": "30.000",
-    "kgPaletillas": "35.000",
+    "totalKgMagro": "150.000",
+    "diferencia": "150.000",
+    "rendimentMagre": [
+      { "agrupacioProduccio": "ESPATLLA", "kg": "35.000" },
+      { "agrupacioProduccio": "PERNIL", "kg": "60.000" },
+      { "agrupacioProduccio": "RETALLS 1RA", "kg": "35.000" },
+      { "agrupacioProduccio": "RETALLS 2NA", "kg": "20.000" }
+    ],
     "canals": { "unitats": "3.00", "kg": "285.000" },
     "mitgesCanals": { "unitats": "2.00", "kg": "110.000" }
   },
@@ -1984,19 +2010,15 @@ Filtros: `?nombrePorcs=5&agrupacioRendiment=KG&producte=Llom fresc de porc&dataD
 > (`dataDes`/`dataFins`) si lo hay; ningún otro filtro del panel les afecta.
 > `"0"` si la categoría no existe o no tiene líneas.
 
-> **`kgJamon`/`kgRecortes`/`kgPaletillas`** (capa 24) — rendimiento fijo por
-> cerdo, confirmado por Francesc: de un cerdo salen en promedio 12 kg de
-> jamón, 6 kg de recortes y 7 kg de paletillas. Son **constantes de
-> negocio**, NO calculadas desde `Rendiments Porcs` (no hay artículos de
-> catálogo individuales para "jamón"/"recortes"/"paletillas" con esos
-> rendimientos cargados) — simplemente `constante × nombrePorcs`. Ejemplo
-> del ejemplo de arriba con `nombrePorcs = 5`: `12 × 5 = 60,000`,
-> `6 × 5 = 30,000`, `7 × 5 = 35,000`. Con `nombrePorcs = 10` (el caso
-> confirmado por Francesc): `120,000` / `60,000` / `70,000`. Siempre traen
-> un valor — nunca `null` — porque `nombrePorcs` ya es obligatorio para
-> todo el endpoint (ver arriba). Si estos valores cambian en el futuro
-> (por ejemplo con datos reales de rendimiento porcino), están pendientes
-> de exponerse como configuración en vez de una constante en el código.
+> **`rendimentMagre`** (punt 67, 17/12/2026) — **BREAKING**, sustituye a
+> `kgJamon`/`kgRecortes`/`kgPaletillas` (tasas fijas de 12, 6 y 7 kg por
+> cerdo). Una entrada por agrupación de producción con rendimiento de tipo
+> `MAGRE` en Rendiments Porcs: `unitatsPerPorc × kgPerUnitat × nombrePorcs`.
+> `totalKgMagro` es la suma. No depende de las fechas ni de los demás
+> filtros; `[]` y `"0.000"` si no hay ningún rendimiento de magro. El cliente
+> había confirmado antes los 25 kg fijos y pidió no conectarlos a Rendiments
+> Porcs; el 17/12/2026 confirmó lo contrario (30 kg por cerdo con los datos
+> de entonces).
 
 **Las tres fórmulas**, según `agrupacioRendiment` de la categoría de cada
 producto — cada agrupación calcula un par distinto de campos, el resto
@@ -2039,19 +2061,18 @@ quedan `null` en estas filas; se calcula un único total global, no se
 reparte fila por fila):
 
 ```
-totalKgMagro      = Σ(kgPerUnitat de cada agrupación de producción marcada
-                       como magra en Rendiments Porcs) × nombrePorcs
+totalKgMagro      = Σ(unitatsPerPorc × kgPerUnitat de cada rendimiento de
+                       tipo MAGRE en Rendiments Porcs) × nombrePorcs
 diferencia global = totalKgMagro − totalKgAElaborar
 ```
 
-Ejemplo real: tres agrupaciones magras rinden 12, 6 y 7 kg por cerdo
-respectivamente. Con `nombrePorcs = 5`: `totalKgMagro = (12 + 6 + 7) × 5 =
-125`. Con `totalKgAElaborar = 512,982` (ver abajo): `Diferencia = 125 −
-512,982 = −387,982`.
+Ejemplo real: pernil 2 × 6, espatlla 2 × 3,5, retalls 1ra 1 × 7 y retalls 2na
+1 × 4 dan 30 kg por cerdo. Con `nombrePorcs = 5`: `totalKgMagro = 30 × 5 =
+150`. Con `totalKgAElaborar = 387,979`: `Diferencia = 150 − 387,979 =
+−237,979`.
 
 **`totals.totalKgAElaborar`** (cabecera): suma de la columna `kgAElaborar`
-de **todas** las filas visibles (incluidas las de agrupación `"KG"`) en el
-rango de fechas filtrado — no sólo las de agrupación `"MAGRE"`.
+**sólo** de las filas de agrupación `"MAGRE"` en el rango filtrado.
 
 > Estas fórmulas se derivaron por ingeniería inversa contra los datos de
 > ejemplo del prototipo de Lovable, y verifican exacto en las 13 filas de
@@ -2059,6 +2080,42 @@ rango de fechas filtrado — no sólo las de agrupación `"MAGRE"`.
 > (Francesc)** — no bloquea la implementación, pero si al confirmarlas
 > aparece alguna corrección, esta sección (y el cálculo del backend cuando
 > exista) se actualiza.
+
+---
+
+### 4.10 bis · Porcs per setmana
+
+Punt 70 (17/12/2026). Porcs que se decide hacer cada semana, para la
+trazabilidad y las inspecciones. Una fila por semana, identificada por su
+lunes. Módulo `panell-produccio` para todo.
+
+**`GET /porcs-setmana`** — paginado, de la semana más reciente a la más
+antigua. `?dataDes=`/`?dataFins=` (opcionales, `AAAA-MM-DD`): semanas con algún
+día dentro del período. Fecha no válida → `400 VALIDACIO`.
+
+```json
+{
+  "dades": [
+    {
+      "setmana": "2026-12-21",
+      "porcs": 14,
+      "desatPer": "[redactat]",
+      "desatEl": "2026-12-17T11:30:00Z"
+    }
+  ],
+  "paginacio": { "pagina": 1, "mida": 50, "total": 1, "totalPagines": 1 }
+}
+```
+
+**`PUT /porcs-setmana/:setmana`** — `{ "porcs": 14, "porcsActuals": null }`.
+`:setmana` tiene que ser un lunes; `porcs`, entero entre 1 y 9999.
+`porcsActuals` es el valor guardado que veía el usuario (`null` = ninguno): si
+ya no coincide, `409 CONFLICTE` y no se toca nada. Así nunca se sobrescribe
+sin aviso. Al corregir queda sólo el último valor.
+
+**`DELETE /porcs-setmana/:setmana?porcsActuals=14`** — `204`. `porcsActuals` es
+obligatorio: si ya no es el valor guardado, `409 CONFLICTE`. `404` si la semana
+no tiene porcs guardados.
 
 ---
 

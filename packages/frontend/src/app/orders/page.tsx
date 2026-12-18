@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, CalendarClock, Copy, FileText, Printer } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
+import { CaixesCell } from '@/components/ui/CaixesCell';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DataCard, DataCardActions, DataCardField, DataCardGrid } from '@/components/ui/DataCard';
 import { DateInput } from '@/components/ui/DateInput';
@@ -126,7 +127,9 @@ function OrderCard({
           <DataCardField label="Data lliurament">
             {order.dataLliurament ? formatData(order.dataLliurament, false) : '—'}
           </DataCardField>
-          <DataCardField label="Bultos">{order.bultos ?? '—'}</DataCardField>
+          <DataCardField label="Bultos">
+            <CaixesCell bultos={order.bultos} petites={order.caixesPetites} />
+          </DataCardField>
         </DataCardGrid>
       </div>
 
@@ -673,7 +676,7 @@ export default function OrdersPage() {
                       {order.transportista?.nom ?? '—'}
                     </td>
                     <td className="hidden px-2 py-3 text-right text-gray-900 xl:table-cell">
-                      {order.bultos ?? '—'}
+                      <CaixesCell bultos={order.bultos} petites={order.caixesPetites} />
                     </td>
                     <td className="px-2 py-3 break-words">
                       <div className="flex flex-col items-start gap-1">

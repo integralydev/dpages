@@ -1,6 +1,8 @@
 'use client';
 
-import { Package } from 'lucide-react';
+import { MAX_PORCS_SETMANA } from '@dpages/shared';
+import { History, Package, Save } from 'lucide-react';
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { AsyncCombobox } from '@/components/ui/AsyncCombobox';
 import { ClearFiltersButton, FilterBar } from '@/components/ui/FilterBar';
@@ -11,10 +13,13 @@ import { Pagination } from '@/components/ui/Pagination';
 import { SimpleDropdown } from '@/components/ui/SimpleDropdown';
 import { StatCard } from '@/components/ui/StatCard';
 import { useCatalog } from '@/hooks/useCatalog';
+import { usePorcsSetmana } from '@/hooks/usePorcsSetmana';
 import { useProductionPanell } from '@/hooks/useProductionPanell';
 import type { PanellProduccioFilaApi } from '@/lib/api';
-import { agruparMilers, formatDecimal } from '@/lib/decimals';
+import { agruparMilers, formatDecimal, formatNombre } from '@/lib/decimals';
 import { MAX_LOCAL_COMBOBOX_RESULTS, matchesProductQuery } from '@/lib/productSearch';
+import { formatSetmana, setmanaProposada } from '@/lib/setmanes';
+import { DesarPorcsModal } from './DesarPorcsModal';
 
 const ALL = 'Totes';
 const AGRUPACIONS_RENDIMENT = ['KG', 'MAGRE', 'PAQ'];
@@ -27,6 +32,11 @@ const AGRUPACIONS_RENDIMENT = ['KG', 'MAGRE', 'PAQ'];
  */
 function formatBackendDecimal(value: string | null): string {
   return value !== null ? agruparMilers(value.replace('.', ',')) : '—';
+}
+
+/** "RETALLS 1RA" → "Retalls 1ra", per als títols de les caselles de magre. */
+function nomPeca(agrupacioProduccio: string): string {
+  return agrupacioProduccio.charAt(0).toUpperCase() + agrupacioProduccio.slice(1).toLowerCase();
 }
 
 function isNegative(value: string | null): boolean {
@@ -180,6 +190,19 @@ export default function ProductionPage() {
   // exactament igual que 0/negatiu: sense fetch, mateix missatge.
   const nombrePorcsError = !nombrePorcsValid ? 'El mínim és 1.' : null;
 
+  // Punt 70: porcs desats per a la setmana que es proposa en guardar.
+  const [isDesarOpen, setIsDesarOpen] = useState(false);
+  const [setmana] = useState(setmanaProposada);
+  // Confirmació quan es desa una setmana que no és la proposada.
+  const [setmanaDesada, setSetmanaDesada] = useState<string | null>(null);
+  const { data: porcsDesats, refetch: refetchPorcs } = usePorcsSetmana({
+    dataDes: setmana,
+    dataFins: setmana,
+  });
+  const porcsProposada = porcsDesats[0];
+  const porcsDesables =
+    nombrePorcsValid && Number.isInteger(nombrePorcs) && nombrePorcs <= MAX_PORCS_SETMANA;
+
   const filters = useMemo(
     () => ({
       nombrePorcs: nombrePorcsValid ? nombrePorcs : null,
@@ -235,6 +258,48 @@ export default function ProductionPage() {
             />
             {nombrePorcsError && <span className="text-xs text-red-600">{nombrePorcsError}</span>}
           </label>
+          {/* Punt 70: el número es pot anar canviant per fer proves; només es
+              desa a l'històric en prémer «Guardar». */}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setSetmanaDesada(null);
+                setIsDesarOpen(true);
+              }}
+              disabled={!porcsDesables}
+              className="flex items-center gap-2 rounded-full bg-ink px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <Save className="h-4 w-4" />
+              Guardar
+            </button>
+            <Link
+              href="/production/historic"
+              className="flex items-center gap-2 rounded-full border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            >
+              <History className="h-4 w-4" />
+              Històric de porcs
+            </Link>
+          </div>
+          {nombrePorcsValid && !porcsDesables && (
+            <p className="mt-2 text-xs text-gray-500">
+              Per guardar-lo ha de ser un número enter, com a màxim{' '}
+              {formatNombre(MAX_PORCS_SETMANA)}.
+            </p>
+          )}
+          {setmanaDesada && setmanaDesada !== setmana && (
+            <p className="mt-2 text-xs font-medium text-green-700">
+              S&apos;ha guardat la setmana del {formatSetmana(setmanaDesada)}.
+            </p>
+          )}
+          {porcsProposada && (
+            <p className="mt-2 text-xs text-gray-500">
+              Guardat per a la setmana del {formatSetmana(setmana)}:{' '}
+              <span className="font-bold text-gray-900">
+                {formatNombre(porcsProposada.porcs)} {porcsProposada.porcs === 1 ? 'porc' : 'porcs'}
+              </span>
+            </p>
+          )}
           {/* Fix (causa real d'overflow a 1024px, confirmat amb mesura DOM
               real): `sm:grid-cols-3` (minmax(0,1fr) per defecte a Tailwind)
               no té cap límit inferior — a un ample de columna prou estret
@@ -257,33 +322,31 @@ export default function ProductionPage() {
               sencer quan no hi ha lloc — mai desborda, i en el cas normal
               (valors curts) es manté igual de compacte que abans. */}
           <div className="mt-4 flex flex-wrap gap-x-6 gap-y-3">
-            <div>
-              <p className="text-xs font-medium text-gray-500">KG Rendiment Pernil</p>
-              <p className="mt-1 text-lg font-bold whitespace-nowrap text-gray-900">
-                {formatDecimal(totals?.kgJamon ?? null, 3)}
+            {/* Punt 67: una casella per cada rendiment de magre de Rendiments
+                Porcs (pernil, espatlla, retalls 1ra i 2na…). */}
+            {totals?.rendimentMagre?.map(({ agrupacioProduccio, kg }) => (
+              <div key={agrupacioProduccio}>
+                <p className="text-xs font-medium text-gray-500">
+                  KG {nomPeca(agrupacioProduccio)}
+                </p>
+                <p className="mt-1 text-lg font-bold whitespace-nowrap text-gray-900">
+                  {formatDecimal(kg, 3)}
+                </p>
+              </div>
+            ))}
+            {totals?.rendimentMagre?.length === 0 && (
+              <p className="text-xs text-gray-500">
+                No hi ha cap rendiment de magre a Rendiments Porcs.
               </p>
-            </div>
-            <div>
-              <p className="text-xs font-medium text-gray-500">KG Retalls</p>
-              <p className="mt-1 text-lg font-bold whitespace-nowrap text-gray-900">
-                {formatDecimal(totals?.kgRecortes ?? null, 3)}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs font-medium text-gray-500">KG Espatlles</p>
-              <p className="mt-1 text-lg font-bold whitespace-nowrap text-gray-900">
-                {formatDecimal(totals?.kgPaletillas ?? null, 3)}
-              </p>
-            </div>
+            )}
           </div>
         </div>
 
         <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
-          {/* Issue #20 — aquests 3 totals només tenen sentit quan el
-              dataset pot incloure files MAGRE (és l'única
-              agrupació que alimenta totalKgMagro): filtrant per KG o PAQ es
-              queden en 0 sempre, no perquè no hi hagi magre, sinó perquè el
-              propi filtre ja les va excloure — mostrar-ho seria enganyós. */}
+          {/* Issue #20 — aquests 3 totals només tenen sentit quan la taula
+              pot incloure files MAGRE: filtrant per KG o PAQ, "Total Kg a
+              elaborar" queda en 0 (el magre disponible no depèn del
+              filtre) i la diferència seria enganyosa. */}
           {showTopCards && (
             <div className="p-6">
               {/* `flex flex-wrap` — ver comentari extens més amunt (mateix
@@ -469,6 +532,21 @@ export default function ProductionPage() {
               amb la resta de pantalles. */}
           {paginacio && <Pagination paginacio={paginacio} onPageChange={setPagina} />}
         </>
+      )}
+      {isDesarOpen && nombrePorcs !== null && (
+        <DesarPorcsModal
+          porcs={nombrePorcs}
+          onClose={() => {
+            setIsDesarOpen(false);
+            // Pot haver vist un valor nou d'algú altre (409).
+            refetchPorcs();
+          }}
+          onSaved={(desada) => {
+            setIsDesarOpen(false);
+            setSetmanaDesada(desada);
+            refetchPorcs();
+          }}
+        />
       )}
     </div>
   );
