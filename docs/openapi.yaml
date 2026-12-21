@@ -1191,15 +1191,27 @@ paths:
           schema: { type: string }
         - name: dataDes
           in: query
-          description: 'Default: mañana (hoy + 1 día).'
+          description: >-
+            Sin él no hay límite inferior (issue #18, «sin datos = todos los
+            datos»). La pantalla arranca con el lunes de la semana de
+            producción propuesta.
           schema: { type: string, format: date }
         - name: dataFins
           in: query
           description: >-
-            Default: hoy + 7 días. Ya incluía el día completo antes de la
-            capa 36 (compara sólo la fecha en ambos lados) — no tenía el bug
-            sistémico que sí tenían los demás "...Fins" del proyecto.
+            Sin él no hay límite superior. Incluye el día completo (compara
+            sólo la fecha en ambos lados). La pantalla arranca con el domingo
+            de la semana propuesta.
           schema: { type: string, format: date }
+        - name: estat
+          in: query
+          description: >-
+            Un estado de pedido (21/12/2026). Sin él cuentan todos menos
+            `cancellada`, también `tancada`. `cancellada` u otro valor
+            responde 400 VALIDACIO. Aplica a filas, totales y canals.
+          schema:
+            type: string
+            enum: [esborrany, oberta, en_proces, tancada, amb_incidencia]
         - $ref: '#/components/parameters/Pagina'
         - $ref: '#/components/parameters/Mida'
       responses:

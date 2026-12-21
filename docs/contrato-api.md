@@ -268,7 +268,8 @@ Etiquetas para mostrar (el backend no las envía, van en el frontend):
 > WooCommerce. **No cuenta** en `/panells/obrador`, `/panells/empaquetat` ni
 > `/panells/compres` (ni filas ni totales); **sí** en `/panells/oficina` y
 > `/panells/produccio` (que hasta ahora sólo contaba `oberta` y pasa a
-> contar `oberta` y `esborrany`). Se pasa a `oberta` (u otro estado) a mano
+> contar `oberta` y `esborrany`; desde el 21/12/2026, todos menos
+> `cancellada`, ver sección 4.10). Se pasa a `oberta` (u otro estado) a mano
 > desde el formulario del pedido. Una incidencia del sync (artículo no
 > resuelto, cliente sin datos…) se registra pero no saca el pedido de
 > `esborrany`.
@@ -1957,7 +1958,7 @@ ficha de `Rendiments Porcs`.
 
 **`GET /panells/produccio`**
 
-Filtros: `?nombrePorcs=5&agrupacioRendiment=KG&producte=Llom fresc de porc&dataDes=2026-08-01&dataFins=2026-08-31`
+Filtros: `?nombrePorcs=5&agrupacioRendiment=KG&producte=Llom fresc de porc&dataDes=2026-08-01&dataFins=2026-08-31&estat=tancada`
 
 - **`dataFins` en este endpoint YA incluía el día completo antes de la capa
   36** — compara sólo la parte de fecha en ambos lados (`::date BETWEEN`),
@@ -1969,8 +1970,16 @@ Filtros: `?nombrePorcs=5&agrupacioRendiment=KG&producte=Llom fresc de porc&dataD
 - `producte` filtra por descripció con **coincidencia exacta**
   (case-insensitive), igual que `GET /rendiments-porcs` (regla 3.1
   transversal del proyecto).
-- `dataDes`/`dataFins` son opcionales — default `dataDes` = mañana (hoy +
-  1 día), `dataFins` = hoy + 7 días.
+- `dataDes`/`dataFins` son opcionales — sin ellos no se filtra por fecha
+  (issue #18, «sin datos = todos los datos»). Desde el 21/12/2026 la
+  pantalla arranca con la semana de producción propuesta (lunes a domingo)
+  para no sumar todos los pedidos cerrados de siempre.
+- **Estados** (pregunta 2 de Ari, 21/12/2026): cuentan todos los pedidos
+  menos los `cancellada`, también los `tancada` (así una semana ya enviada
+  sigue mostrando sus valores). `?estat=` elige uno (`esborrany`, `oberta`,
+  `en_proces`, `tancada`, `amb_incidencia`); `cancellada` u otro valor
+  responde `400 VALIDACIO`. Aplica a las filas, a los totales y a
+  `canals`/`mitgesCanals`. Antes sólo contaban `oberta` y `esborrany`.
 
 > **BREAKING (capa 22):** la fila de respuesta ya NO trae `producte`.
 > Anteriormente traía sólo UN artículo representativo de la agrupación (el
