@@ -186,6 +186,11 @@ están documentadas ahí mismo y en el agente `woocommerce-integration`.
   fila por lunes) y `/production/historic` los lista y los imprime en PDF,
   para trazabilidad e inspecciones. Cambiar el número del panel nunca guarda.
   Al corregir una semana queda sólo el último valor, con quién y cuándo.
+- Panell Producció, estados (pregunta de Ari, 21/12/2026): cuentan todos
+  los pedidos menos `cancellada`, también los `tancada`, para poder volver
+  a ver una semana ya enviada (antes sólo `oberta` y `esborrany`). Filtro
+  «Estat comanda» (`?estat=`) y las fechas arrancan con la semana de
+  producción propuesta, para no sumar todos los cerrados de siempre.
 - Panell Producció, filas PAQ (punt 69, 09/12/2026): «Unitats Comanda» va en
   unidades = paquetes pedidos × `rendiments_porcs.unitats_per_paquet`
   (GALTES y PEUS, 2; el resto, 1), editable en Rendiments Porcs — el «×2» no

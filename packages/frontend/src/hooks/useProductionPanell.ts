@@ -24,6 +24,8 @@ export type ProductionPanelFilters = {
   producte?: string;
   dataDes?: string;
   dataFins?: string;
+  /** Pregunta 2 d'Ari (21/12/2026): un estat; sense, tots menys cancel·lada. */
+  estat?: string;
 };
 
 type UseProductionPanellResult = {

@@ -655,12 +655,13 @@ describe('API negoci — GET /panells/produccio (Postgres real, esquema aislado)
         [comanda.rows[0]!.id, producte.rows[0]!.id, DATA],
       );
 
-      // Misma categoria/producto, pedido NO oberta — nunca debe sumar acá,
+      // Misma categoria/producto, pedido cancel·lat — nunca debe sumar acá,
       // aunque tenga muchas más unidades/kg que la línia de arriba (si
       // sumara, el total no daría exactamente 3.00/15.500 más abajo).
+      // (Hasta el 21/12/2026 era una tancada, que ahora sí cuenta.)
       const comandaTancada = await entorn.poolTest.query<{ id: string }>(
         `INSERT INTO comanda (origen_id, estat, data_comanda)
-         VALUES ((SELECT id FROM origen_comanda WHERE codi = 'manual'), 'tancada', '2026-08-01') RETURNING id`,
+         VALUES ((SELECT id FROM origen_comanda WHERE codi = 'manual'), 'cancellada', '2026-08-01') RETURNING id`,
       );
       await entorn.poolTest.query(
         `INSERT INTO comanda_linia (
@@ -681,7 +682,7 @@ describe('API negoci — GET /panells/produccio (Postgres real, esquema aislado)
       );
     });
 
-    it('suma unitats/kg de la línia oberta dentro del rango de fecha, ignorando la línia tancada', async () => {
+    it('suma unitats/kg de la línia oberta dentro del rango de fecha, ignorando la línia cancel·lada', async () => {
       const fastify = construirServidor();
       const res = await fastify.inject({
         method: 'GET',
@@ -921,6 +922,7 @@ describe('API negoci — GET /panells/produccio (Postgres real, esquema aislado)
       for (const [estat, kg, kgCanal] of [
         ['esborrany', '7.000', '4.500'],
         ['tancada', '100.000', '90.000'],
+        ['cancellada', '500.000', '400.000'],
       ] as const) {
         const comanda = await entorn.poolTest.query<{ id: string }>(
           `INSERT INTO comanda (origen_id, estat, data_comanda)
@@ -943,7 +945,9 @@ describe('API negoci — GET /panells/produccio (Postgres real, esquema aislado)
       }
     });
 
-    it("la línia d'una comanda en esborrany suma a la taula i a canals; la tancada no", async () => {
+    // Pregunta 2 d'Ari (21/12/2026): les tancades també compten (per veure
+    // una setmana ja enviada); la cancel·lada, no.
+    it('sense estat: esborrany i tancada sumen a la taula i a canals; la cancel·lada no', async () => {
       const fastify = construirServidor();
       const res = await fastify.inject({
         method: 'GET',
@@ -952,9 +956,65 @@ describe('API negoci — GET /panells/produccio (Postgres real, esquema aislado)
       expect(res.statusCode).toBe(200);
       const cuerpo = cuerpoJson<PanellProduccioApi>(res);
       expect(cuerpo.dades.find((f) => f.agrupacioProduccio === 'ESB-AGR')?.kgAElaborar).toBe(
+        '107.000',
+      );
+      expect(cuerpo.totals.canals).toEqual({ unitats: '4.00', kg: '94.500' });
+
+      await fastify.close();
+    });
+
+    it('?estat=tancada només compta les tancades, també a canals', async () => {
+      const fastify = construirServidor();
+      const res = await fastify.inject({
+        method: 'GET',
+        url: `/api/v1/panells/produccio?nombrePorcs=1&dataDes=${DATA_ESB}&dataFins=${DATA_ESB}&estat=tancada`,
+      });
+      expect(res.statusCode).toBe(200);
+      const cuerpo = cuerpoJson<PanellProduccioApi>(res);
+      expect(cuerpo.dades.find((f) => f.agrupacioProduccio === 'ESB-AGR')?.kgAElaborar).toBe(
+        '100.000',
+      );
+      expect(cuerpo.totals.canals).toEqual({ unitats: '2.00', kg: '90.000' });
+
+      await fastify.close();
+    });
+
+    it('?estat=esborrany deixa fora la tancada', async () => {
+      const fastify = construirServidor();
+      const res = await fastify.inject({
+        method: 'GET',
+        url: `/api/v1/panells/produccio?nombrePorcs=1&dataDes=${DATA_ESB}&dataFins=${DATA_ESB}&estat=esborrany`,
+      });
+      expect(res.statusCode).toBe(200);
+      const cuerpo = cuerpoJson<PanellProduccioApi>(res);
+      expect(cuerpo.dades.find((f) => f.agrupacioProduccio === 'ESB-AGR')?.kgAElaborar).toBe(
         '7.000',
       );
       expect(cuerpo.totals.canals).toEqual({ unitats: '2.00', kg: '4.500' });
+
+      await fastify.close();
+    });
+
+    it('fora del rang de dates, la tancada tampoc no compta', async () => {
+      const fastify = construirServidor();
+      const res = await fastify.inject({
+        method: 'GET',
+        url: `/api/v1/panells/produccio?nombrePorcs=1&dataDes=2026-09-16&dataFins=2026-09-22&estat=tancada`,
+      });
+      expect(res.statusCode).toBe(200);
+      const cuerpo = cuerpoJson<PanellProduccioApi>(res);
+      expect(cuerpo.dades.some((f) => f.agrupacioProduccio === 'ESB-AGR')).toBe(false);
+
+      await fastify.close();
+    });
+
+    it.each(['cancellada', 'inventat'])('?estat=%s respon 400 VALIDACIO', async (estat) => {
+      const fastify = construirServidor();
+      const res = await fastify.inject({
+        method: 'GET',
+        url: `/api/v1/panells/produccio?nombrePorcs=1&estat=${estat}`,
+      });
+      expect(res.statusCode).toBe(400);
 
       await fastify.close();
     });

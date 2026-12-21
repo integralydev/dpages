@@ -7,6 +7,7 @@ import type {
   PanellCompresApi,
   PanellProduccioFilaApi,
 } from '@dpages/shared';
+import { ESTATS_COMANDA } from '@dpages/shared';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { pool } from '../../../db/pool.js';
 import {
@@ -1111,9 +1112,26 @@ export function registrarRutesPanells(fastify: FastifyInstance): void {
         );
       }
 
+      // Pregunta 2 d'Ari (21/12/2026): les comandes tancades han de seguir
+      // sortint, per poder tornar a mirar els valors d'una setmana ja
+      // enviada. Abans només comptaven oberta i esborrany, i en confirmar
+      // Empaquetat l'última línia la comanda passava a tancada i
+      // desapareixia d'aquí. Ara compten tots els estats menys cancellada
+      // (petició d'Ari, 29/09/2026: cap panell les compta), i `?estat=`
+      // en tria un. Aplica igual a la taula, als totals i a canals.
+      const estatsPermesos = ESTATS_COMANDA.filter((estat) => estat !== 'cancellada');
+      let estatFiltre: string | null = null;
+      if (typeof query.estat === 'string' && query.estat !== '') {
+        if (!(estatsPermesos as readonly string[]).includes(query.estat)) {
+          return enviarValidacio(reply, `estat ha de ser ${estatsPermesos.join(', ')}`, [
+            { camp: 'estat', missatge: `ha de ser ${estatsPermesos.join(', ')}` },
+          ]);
+        }
+        estatFiltre = query.estat;
+      }
+
       const condicions: string[] = [
-        // Oberta i esborrany (tasca 33: l'esborrany sí compta a Producció).
-        `c.estat IN ('oberta', 'esborrany')`,
+        `c.estat <> 'cancellada'`,
         'cat.elaborat_porc = true',
         'NOT cl.esborrat',
         // Tasca 57: les línies que surten d'estoc no es produeixen.
@@ -1128,6 +1146,10 @@ export function registrarRutesPanells(fastify: FastifyInstance): void {
         'cat.agrupacio_rendiment IS NOT NULL',
       ];
       const valors: unknown[] = [];
+      if (estatFiltre !== null) {
+        condicions.push(`c.estat = $${valors.length + 1}`);
+        valors.push(estatFiltre);
+      }
 
       // Principio confirmado por el cliente: "sin datos = todos los datos",
       // para TODOS los filtros del sistema. Acá
@@ -1213,8 +1235,9 @@ export function registrarRutesPanells(fastify: FastifyInstance): void {
       // query exige elaborat_porc=true, agrupacio_produccio y
       // agrupacio_rendiment no nulos — los productos de CANALS no cumplen
       // ninguna de las tres). Por eso es una query aparte, no una variante de
-      // la de arriba. Único filtro que comparte con el resto del panel:
-      // dataDes/dataFins (mismo criterio "sin fecha = todas", issue #18) — ni
+      // la de arriba. Únicos filtros que comparte con el resto del panel:
+      // dataDes/dataFins (mismo criterio "sin fecha = todas", issue #18) y
+      // `estat` (pregunta 2 d'Ari, 21/12/2026) — ni
       // agrupacioRendiment ni producte ni la categoria de la tabla principal
       // le aplican.
       // Tasca 36 (03/10/2026): les mitges canals tenen la seva pròpia
@@ -1226,11 +1249,16 @@ export function registrarRutesPanells(fastify: FastifyInstance): void {
         const condicionsCanals: string[] = [
           `cat.nom = $1`,
           'NOT cl.esborrat',
-          `c.estat IN ('oberta', 'esborrany')`,
+          // Mateixos estats que les files del panell (veure `estatFiltre`).
+          `c.estat <> 'cancellada'`,
           // Tasca 57: mateix criteri que les files del panell.
           'cl.produir',
         ];
         const valorsCanals: unknown[] = [nomCategoria];
+        if (estatFiltre !== null) {
+          condicionsCanals.push(`c.estat = $${valorsCanals.length + 1}`);
+          valorsCanals.push(estatFiltre);
+        }
         if (typeof query.dataDes === 'string' && query.dataDes !== '') {
           condicionsCanals.push(`cl.data_produccio::date >= $${valorsCanals.length + 1}::date`);
           valorsCanals.push(query.dataDes);

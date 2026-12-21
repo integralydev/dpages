@@ -1,6 +1,6 @@
 'use client';
 
-import { MAX_PORCS_SETMANA } from '@dpages/shared';
+import { diumengeDeLaSetmana, MAX_PORCS_SETMANA } from '@dpages/shared';
 import { History, Package, Save } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
@@ -16,6 +16,7 @@ import { useCatalog } from '@/hooks/useCatalog';
 import { usePorcsSetmana } from '@/hooks/usePorcsSetmana';
 import { useProductionPanell } from '@/hooks/useProductionPanell';
 import type { PanellProduccioFilaApi } from '@/lib/api';
+import { ESTAT_LABELS } from '@/lib/comandaEstat';
 import { agruparMilers, formatDecimal, formatNombre } from '@/lib/decimals';
 import { MAX_LOCAL_COMBOBOX_RESULTS, matchesProductQuery } from '@/lib/productSearch';
 import { formatSetmana, setmanaProposada } from '@/lib/setmanes';
@@ -23,6 +24,12 @@ import { DesarPorcsModal } from './DesarPorcsModal';
 
 const ALL = 'Totes';
 const AGRUPACIONS_RENDIMENT = ['KG', 'MAGRE', 'PAQ'];
+// Pregunta 2 d'Ari (21/12/2026): compten totes les comandes menys les
+// cancel·lades (també les tancades, per tornar a veure una setmana ja
+// enviada), i es pot triar un estat. Cancel·lada no hi és: no compta a cap
+// panell.
+const TOTS_ESTATS = 'Tots';
+const ESTATS_FILTRE = Object.entries(ESTAT_LABELS).filter(([codi]) => codi !== 'cancellada');
 
 /**
  * rendiment/diferencia ja arriben com a string amb la precisió que va
@@ -148,15 +155,16 @@ export default function ProductionPage() {
   const [nombrePorcsInput, setNombrePorcsInput] = useState(llegirNombrePorcsGuardat);
   const [agrupacioFilter, setAgrupacioFilter] = useState(ALL);
   const [productFilter, setProductFilter] = useState(ALL);
-  // Issue #18 — "sense dades = totes les dades" aplica també acá: ja NO es
-  // precarrega cap default visual (abans mirroreava hoy+1..hoy+7, el
-  // mateix que aplicava el backend sol quan no rebia dataDes/dataFins).
-  // Els camps arrenquen buits de veritat; mentre ho estiguin,
-  // `dataDes`/`dataFins` no viatgen al request — el backend interpreta la
-  // seva absència com "sense filtre de data", no com "aplica el teu propi
-  // default".
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  // Pregunta 2 d'Ari (21/12/2026): ara que les comandes tancades també
+  // compten, sense dates se sumarien totes les de sempre. Les dates
+  // arrenquen amb la setmana de producció proposada (la mateixa que
+  // «Guardar»), i «Netejar» hi torna. Es poden buidar a mà: buit continua
+  // sent "sense filtre de data" (issue #18), i aleshores no viatgen al
+  // request.
+  const [dateFrom, setDateFrom] = useState(setmanaProposada);
+  const [dateTo, setDateTo] = useState(() => diumengeDeLaSetmana(setmanaProposada()) ?? '');
+  const [estatFilter, setEstatFilter] = useState(TOTS_ESTATS);
+  const estatCode = ESTATS_FILTRE.find(([, label]) => label === estatFilter)?.[0];
 
   // Mode LOCAL (filtrant `catalog` ja carregat), mateix criteri que
   // Producte a OrderForm.tsx — ver lib/productSearch.ts.
@@ -214,8 +222,9 @@ export default function ProductionPage() {
       // propi valor (buit o no) ja diu tot el que cal.
       ...(dateFrom ? { dataDes: dateFrom } : {}),
       ...(dateTo ? { dataFins: dateTo } : {}),
+      ...(estatCode ? { estat: estatCode } : {}),
     }),
-    [nombrePorcsValid, nombrePorcs, agrupacioFilter, productFilter, dateFrom, dateTo],
+    [nombrePorcsValid, nombrePorcs, agrupacioFilter, productFilter, dateFrom, dateTo, estatCode],
   );
 
   const { data, totals, paginacio, setPagina, isLoading, error, refetch, isReady } =
@@ -230,8 +239,9 @@ export default function ProductionPage() {
   function clearFilters() {
     setAgrupacioFilter(ALL);
     setProductFilter(ALL);
-    setDateFrom('');
-    setDateTo('');
+    setDateFrom(setmana);
+    setDateTo(diumengeDeLaSetmana(setmana) ?? '');
+    setEstatFilter(TOTS_ESTATS);
   }
 
   return (
@@ -453,6 +463,13 @@ export default function ProductionPage() {
         />
         <DateInput label="Data producció des de" value={dateFrom} onChange={setDateFrom} />
         <DateInput label="Data producció fins a" value={dateTo} onChange={setDateTo} />
+        <SimpleDropdown
+          label="Estat comanda"
+          options={ESTATS_FILTRE.map(([, label]) => label)}
+          value={estatFilter}
+          onChange={setEstatFilter}
+          allLabel={TOTS_ESTATS}
+        />
         <ClearFiltersButton onClick={clearFilters} />
       </FilterBar>
 
