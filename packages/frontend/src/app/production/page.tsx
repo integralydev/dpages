@@ -494,7 +494,12 @@ export default function ProductionPage() {
         </div>
       )}
 
-      {isReady && !isLoading && !error && (
+      {isReady && !isLoading && !error && data.length === 0 && (
+        <p className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-500">
+          No hi ha comandes amb aquests filtres.
+        </p>
+      )}
+      {isReady && !isLoading && !error && data.length > 0 && (
         <>
           <div className="flex flex-col gap-3 md:hidden">
             {data.map((row) => (
